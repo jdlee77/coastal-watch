@@ -89,6 +89,10 @@ _Avoid_: No data (too close to the Area status "no current data"), dead, missing
 Whether a Station's Readings are rising, falling or steady: the latest Reading against the one closest to a look-back period earlier. Tide and river gauges look back 1 hour and are steady within 0.1 ft; wave buoys look back 3 hours and are steady within 1 ft. No Trend when there is no Reading between half and one and a half look-back periods earlier, and none for a Silent Station. A tide gauge's Trend mostly follows the tide.
 _Avoid_: Tendency, direction, rate
 
+**Station of concern**:
+A Fresh or Stale Station at or above its minor flood level now ("at flood level"), or below it but with a next high tide or NWS forecast crest that reaches it ("may flood"). At flood level blinks on the Map (still and dashed when Stale) and every Station of concern is listed, worst first, in the banner at the top. Uses the levels in use, LOCAL ones included; a Silent Station is never listed. After NOAA's Inundation Dashboard, which blinks the pins of stations that may be flooding.
+_Avoid_: Area of concern (that is the Area of responsibility), alert, alarm
+
 **Rapid rise**:
 A Fresh Station whose Trend is climbing unusually fast and which is at, or within 3 ft of, its lowest flood level in use: a river gauge up 0.5 ft or more in an hour (1.5 ft for a tidal stream, as USGS lists it), or a tide gauge whose Surge is up 0.4 ft or more in an hour. Shown with a larger, solid dark-red triangle on the Map and "rising fast" on the Board. These limits are Coastal Watch's own, set from a month of Oregon readings; no agency publishes a rate-of-rise threshold. A Station with no flood level is never marked, and wave buoys have no Rapid rise.
 _Avoid_: Alarm, surge alert, flash flood (an NWS warning)
