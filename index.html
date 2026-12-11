@@ -27,7 +27,7 @@
 html { font-size: 16px; } html.text-l { font-size: 20px; } html.text-xl { font-size: 24px; }
 body { margin: 0; background: var(--bg); color: var(--ink);
        font: 1rem/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-header { position: sticky; top: 0; z-index: 2; background: var(--card); border-bottom: 1px solid var(--line);
+header { position: sticky; top: 0; z-index: 2000; /* above the Map's own layers */ background: var(--card); border-bottom: 1px solid var(--line);
          padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 h1 { font-size: 1.25rem; margin: 0; }
 .updated { color: var(--muted); font-size: .9rem; }
@@ -47,14 +47,14 @@ select { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid 
 .note:empty { display: none; }
 .linkbtn { font-size: .8rem; padding: 1px 8px; margin-left: 6px; }
 /* ---- Layouts ---- */
-body.layout-map, body.layout-split { height: 100vh; display: flex; flex-direction: column; }
+body.layout-map, body.layout-split { height: 100vh; height: 100dvh; /* the visible height, as the browser's address bar comes and goes */ display: flex; flex-direction: column; }
 #layout { min-height: 0; }
 body.layout-map #layout, body.layout-split #layout { flex: 1; display: grid; }
 body.layout-board #mapPane { display: none; }
 body.layout-map #boardPane { display: none; }
 body.layout-map #layout { grid-template-columns: 1fr; }
 body.layout-split #layout { grid-template-columns: 40% 60%; }
-#mapPane { position: relative; min-height: 0; border-right: 1px solid var(--line); }
+#mapPane { position: relative; isolation: isolate; /* the Map's layers stay inside it, under the header */ min-height: 0; border-right: 1px solid var(--line); }
 #map { position: absolute; inset: 0; background: var(--bg); }
 body.layout-split #boardPane { overflow: auto; min-height: 0; }
 body.layout-split #explain, body.layout-split footer { display: none; }

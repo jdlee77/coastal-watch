@@ -1136,3 +1136,18 @@ test.describe("Map pop-up in Split", () => {
     await expect(pop.getByRole("button", { name: "Trend graph" })).toBeVisible();
   });
 });
+
+test.describe("Header over the Map", () => {
+  test("the header's buttons stay on top when the Map reaches under it", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await page.evaluate(() => { document.getElementById("mapPane").style.marginTop = "-60px"; }); // as when a phone's address bar moves the page
+    for (const id of ["refresh", "settingsOpen", "silentToggle"]) {
+      const top = await page.evaluate(id => { const r = document.getElementById(id).getBoundingClientRect();
+        return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).closest("button")?.id; }, id);
+      expect(top).toBe(id);
+    }
+    const bg = await page.locator("header").evaluate(h => getComputedStyle(h).backgroundColor);
+    expect(bg).not.toMatch(/rgba\(.*, 0\)|transparent/);
+  });
+});
