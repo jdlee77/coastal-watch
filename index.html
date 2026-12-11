@@ -31,14 +31,14 @@ header { position: sticky; top: 0; z-index: 2000; /* above the Map's own layers 
          padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 h1 { font-size: 1.25rem; margin: 0; }
 /* One row of controls on any screen wide enough for it; the status text gives way first. */
-@media (min-width: 700px) {
+@media (min-width: 900px) {
   header { flex-wrap: nowrap; gap: 8px 10px; }
   h1 { white-space: nowrap; flex: none; }
   .updated { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   header .spacer { display: none; }
   header > * { flex-shrink: 0; } header > .updated { flex-shrink: 1; }
 }
-@media (min-width: 700px) and (max-width: 1250px) {
+@media (min-width: 900px) and (max-width: 1250px) {
   header { padding: 8px 10px; }
   header button, header select { padding: 4px 8px; font-size: .9rem; }
   h1 { font-size: 1.1rem; }
@@ -213,6 +213,13 @@ body.compact .explain { display: none; }
 .banner.note { border-color: var(--line); color: var(--muted); }
 /* Compact view: one line per area, worst first */
 body.compact main { grid-template-columns: 1fr; gap: 6px; }
+/* Compact: an area's title stays on one line (the name gives way first), so the wall shows every area without scrolling. */
+body.compact .area > h2 { flex-wrap: nowrap; }
+body.compact .area > h2 .aname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.compact .area > h2 .chip { flex: none; }
+body.compact .area > h2 .chip.alert[data-short] .full { display: none; }
+body.compact .area > h2 .chip.alert[data-short]::after { content: attr(data-short); }
+body.layout-split .concern { margin-top: 4px; } body.layout-split .concern summary { padding: 3px 12px; }
 body.compact main .st:not(.top), body.compact .legend .full { display: none; }
 body.compact main .st.top { border-bottom: 0; }
 footer { color: var(--muted); font-size: .8rem; padding: 0 16px 24px; }
@@ -932,7 +939,7 @@ function alertGroups() {
   }
   return [...g.values()].map(x => ({ ...x, areas: areas.filter(a => (a.alerts || []).some(al => x.parts.includes(al))).map(a => a.name) }));
 }
-const alertChip = type => `<span class="chip alert" style="--ac:${NwsAlerts.colorOf(type)}">${esc(type)}</span>`;
+const alertChip = (type, short) => `<span class="chip alert" style="--ac:${NwsAlerts.colorOf(type)}" title="${esc(type)}"${short ? ' data-short="NWS alert"' : ""}>${short ? `<span class="full">${esc(type)}</span>` : esc(type)}</span>`;
 function renderConcern() {
   const list = areas.flatMap(a => a.items.filter(x => !x.nearby && shown(x)).map(x => ({ x, a, c: concernOf(x.r) }))).filter(e => e.c)
     .sort((p, q) => WORST[p.c] - WORST[q.c] || rank(q.c === "flooding" ? q.x.r.level : q.x.r.forecast.j.level) - rank(p.c === "flooding" ? p.x.r.level : p.x.r.forecast.j.level) || p.x.s.name.localeCompare(q.x.s.name));
@@ -969,7 +976,7 @@ function renderBoard() {
     // An area whose own Stations are all silent stays on the Board, saying so: silence is not calm.
     const hidden = a.items.filter(x => !x.nearby && !shown(x)).length;
     const note = hidden ? `<div class="silent-note${items.some(x => !x.nearby) ? "" : " only"}">${hidden} Silent Station${hidden === 1 ? "" : "s"} hidden</div>` : "";
-    return `<section class="area" data-area="${esc(a.name)}"><h2>${esc(a.name)} ${st.stale ? chip("stale", "stale") : ""} ${(a.alerts || []).slice(0, 1).map(al => alertChip(al.type)).join("")} ${chip(st.level, label)}</h2>
+    return `<section class="area" data-area="${esc(a.name)}"><h2><span class="aname">${esc(a.name)}</span> ${st.stale ? chip("stale", "stale") : ""} ${(a.alerts || []).slice(0, 1).map(al => alertChip(al.type, true)).join("")} ${chip(st.level, label)}</h2>
       ${items.map(x => stationHTML(x, x === top)).join("")}${note}</section>`;
   }).join("");
 }

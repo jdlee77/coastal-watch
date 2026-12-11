@@ -15,6 +15,9 @@ async function open(page, hash = "", opts = {}) {
   await page.goto("/" + hash);
   await expect(page.locator("#updated")).toContainText("Refreshed");
 }
+// GitHub's test machine has wider system fonts than a desk's. This makes the page use one, so layout tests cannot pass only on a narrow font.
+const widerFont = page => page.addInitScript(() => document.addEventListener("DOMContentLoaded", () => {
+  const st = document.createElement("style"); st.textContent = 'body, button, select { font-family: "DejaVu Sans", sans-serif !important }'; document.head.appendChild(st); }));
 const marker = (page, key) => page.locator(`.cw-marker[data-station="${key}"]`);
 const area = (page, name) => page.locator(`#boardPane .area[data-area="${name}"]`);
 const layoutOf = page => page.evaluate(() => ["board", "map", "split"].find(l => document.body.classList.contains("layout-" + l)));
@@ -277,6 +280,15 @@ test.describe("Split on the video wall", () => {
     expect(pane[0]).toBeLessThanOrEqual(pane[1] + 1);
     const doc = await page.evaluate(() => [document.documentElement.scrollHeight, innerHeight]);
     expect(doc[0]).toBeLessThanOrEqual(doc[1] + 1);
+  });
+
+  test("and with a wider system font, as on GitHub's test machine", async ({ page }) => {
+    await page.setViewportSize(WALL);
+    await widerFont(page);
+    await open(page, "#split");
+    for (const a of AREAS) await expect(area(page, a)).toBeInViewport({ ratio: 1 });
+    const pane = await page.locator("#boardPane").evaluate(e => [e.scrollHeight, e.clientHeight]);
+    expect(pane[0]).toBeLessThanOrEqual(pane[1] + 1);
   });
 
   test("the Board half is in Compact, worst Coastal area first", async ({ page }) => {
@@ -1303,9 +1315,10 @@ test.describe("Stations of concern", () => {
 });
 
 test.describe("Menu bar", () => {
-  for (const [layoutHash, width] of [["#board", 1000], ["#board", 1100], ["#map", 1000], ["#split", 1000], ["#split", 1400], ["#board", 820]]) {
-    test(`the buttons fit on one row at ${width} px wide, ${layoutHash.slice(1)}`, async ({ page }) => {
+  for (const [layoutHash, width] of [["#board", 1000], ["#board", 1100], ["#map", 1000], ["#split", 1000], ["#split", 1400], ["#board", 920]]) {
+    test(`the buttons fit on one row at ${width} px wide, ${layoutHash.slice(1)}, even with a wider font`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
+      await widerFont(page);
       await open(page, layoutHash);
       const h = await page.locator("header").evaluate(e => e.getBoundingClientRect().height);
       expect(h).toBeLessThan(60); // one row; two rows were about 100
@@ -1316,6 +1329,15 @@ test.describe("Menu bar", () => {
       }
     });
   }
+  test("on a narrower screen the buttons may wrap, and none is cut off", async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 800 });
+    await widerFont(page);
+    await open(page, "#board");
+    for (const id of ["refresh", "silentToggle", "settingsOpen"]) {
+      const right = await page.locator("#" + id).evaluate(e => e.getBoundingClientRect().right);
+      expect(right).toBeLessThanOrEqual(820);
+    }
+  });
   test("on a phone the buttons may wrap, and none is cut off", async ({ page }) => {
     await page.setViewportSize(PHONE);
     await open(page);
@@ -1376,7 +1398,7 @@ test.describe("NWS flood alerts", () => {
   test("a Coastal area's card names the alert over it", async ({ page }) => {
     await page.setViewportSize(DESK);
     await open(page, "#board");
-    await expect(area(page, "Newport").locator("h2 .chip.alert")).toHaveText("Coastal Flood Advisory");
+    await expect(area(page, "Newport").locator("h2 .chip.alert .full")).toHaveText("Coastal Flood Advisory");
     await expect(area(page, "Florence").locator("h2 .chip.alert")).toHaveCount(0);
   });
 
