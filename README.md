@@ -27,6 +27,9 @@ It is **not an official warning product**. For tsunami, follow the [National Tsu
 ### Stations of concern
 A Station at or above its minor flood level **blinks** on the Map (a ring in its flood-level color), and a banner at the top lists every one, worst first, with buttons to show it on the Map or the Board. The same banner lists Stations that are below minor flood level now but whose next high tide or NWS forecast crest reaches it ("may flood"). A Stale Station keeps the ring still and dashed. Press the banner to open or close it. This follows NOAA's [Inundation Dashboard](https://tidesandcurrents.noaa.gov/inundationdb/), which blinks the pins of stations that may be flooding. With reduced motion set on the device, the ring does not blink.
 
+### Tsunami inundation
+The **Tsunami inundation** switch on the Map (off until you turn it on) shades the area DOGAMI's planning maps show would be flooded by a chosen earthquake scenario: Cascadia XL1 (the default), XXL1, L1, M1 or SM1, or the Alaska distant quake. The maps come from Oregon DOGAMI's statewide tsunami map service. They show what *could* happen in a large event; they are not a forecast and do not change any Station's color. The choice is remembered on that device.
+
 ### NWS flood alerts
 Active NWS flood alerts (coastal flood, flood, flash flood, storm surge and high surf Warnings, Watches and Advisories) are **shaded on the Map** in the NWS's own colors, with Advisories dashed. The banner under the header lists each one with its office, when it ends and which Coastal areas it covers, and the Board names the alert on each Coastal area inside it. The **NWS flood alerts** switch on the Map hides the shading (the list stays). Alerts come from the NWS watch/warning/advisory map service, as on NOAA's Inundation Dashboard. They are the NWS's alerts and do not change a Station's color or an area's status. If the service cannot be read, the page says so rather than showing none.
 
