@@ -30,6 +30,20 @@ body { margin: 0; background: var(--bg); color: var(--ink);
 header { position: sticky; top: 0; z-index: 2000; /* above the Map's own layers */ background: var(--card); border-bottom: 1px solid var(--line);
          padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 h1 { font-size: 1.25rem; margin: 0; }
+/* One row of controls on any screen wide enough for it; the status text gives way first. */
+@media (min-width: 700px) {
+  header { flex-wrap: nowrap; gap: 8px 10px; }
+  h1 { white-space: nowrap; flex: none; }
+  .updated { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header .spacer { display: none; }
+  header > * { flex-shrink: 0; } header > .updated { flex-shrink: 1; }
+}
+@media (min-width: 700px) and (max-width: 1250px) {
+  header { padding: 8px 10px; }
+  header button, header select { padding: 4px 8px; font-size: .9rem; }
+  h1 { font-size: 1.1rem; }
+  header .lbl, header .every { display: none; }
+}
 .updated { color: var(--muted); font-size: .9rem; }
 .spacer { flex: 1; }
 button { font: inherit; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line);
@@ -149,6 +163,12 @@ body.compact .silent-note:not(.only) { display: none; }
 .concern li { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
 .concern li .what { flex: 1 1 14rem; min-width: 0; }
 .concern h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 12px 0; }
+.chip.alert { background: var(--card); color: var(--ink); border: 2px solid var(--ac); font-size: .72rem; }
+.chip.alert::before { content: ""; display: inline-block; width: .7em; height: .7em; border-radius: 2px; background: var(--ac); margin-right: 5px; vertical-align: -1px; }
+.cw-alerts { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: .85rem;
+             box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.cw-alerts label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.cw-alerts .swatch, .swatch { display: inline-block; width: 1em; height: 1em; border-radius: 2px; border: 2px solid #7cfc00; background: #7cfc0033; flex: none; }
 .trend-mark.rapid { transform-box: fill-box; transform-origin: center; animation: rapid 0.7s ease-in-out 4; }
 @keyframes rapid { 50% { transform: scale(1.5); } }
 @media (prefers-reduced-motion: reduce) { .halo, .concern summary .dot { animation: none; } .trend-mark.rapid { animation: none; } .cw-marker.pulse svg { animation: none; } }
@@ -210,7 +230,7 @@ footer a { color: inherit; }
     <button type="button" data-layout="split" aria-pressed="false">Split</button>
   </span>
   <button id="layoutToggle" type="button">Map</button>
-  <label>Text <select id="textsize" aria-label="Text size">
+  <label><span class="lbl">Text</span> <select id="textsize" aria-label="Text size">
     <option value="normal">Normal</option><option value="l">Large</option><option value="xl">Extra large</option>
   </select></label>
   <button id="refresh" type="button">Refresh now</button>
@@ -329,6 +349,7 @@ footer a { color: inherit; }
 </dialog>
 <script src="coastal-areas.js"></script>
 <script src="trend.js"></script>
+<script src="nws-alerts.js"></script>
 <script src="local-levels.js"></script>
 <script>
 "use strict";
@@ -901,13 +922,24 @@ function render() {
   renderMap();
 }
 const WORST = { flooding: 0, possible: 1 };
+// Alerts of one kind issued together (an alert has one polygon per zone) are listed once.
+function alertGroups() {
+  const g = new Map();
+  for (const al of alerts) {
+    const k = [al.type, al.wfo, al.expires && al.expires.getTime()].join("|");
+    if (!g.has(k)) g.set(k, { type: al.type, kind: al.kind, wfo: al.wfo, expires: al.expires, parts: [] });
+    g.get(k).parts.push(al);
+  }
+  return [...g.values()].map(x => ({ ...x, areas: areas.filter(a => (a.alerts || []).some(al => x.parts.includes(al))).map(a => a.name) }));
+}
+const alertChip = type => `<span class="chip alert" style="--ac:${NwsAlerts.colorOf(type)}">${esc(type)}</span>`;
 function renderConcern() {
   const list = areas.flatMap(a => a.items.filter(x => !x.nearby && shown(x)).map(x => ({ x, a, c: concernOf(x.r) }))).filter(e => e.c)
     .sort((p, q) => WORST[p.c] - WORST[q.c] || rank(q.c === "flooding" ? q.x.r.level : q.x.r.forecast.j.level) - rank(p.c === "flooding" ? p.x.r.level : p.x.r.forecast.j.level) || p.x.s.name.localeCompare(q.x.s.name));
   const el = $("concern"), was = el.open;
-  const now = list.filter(e => e.c === "flooding"), soon = list.filter(e => e.c === "possible");
-  el.hidden = !list.length;
-  if (!list.length) { el.innerHTML = ""; return; }
+  const now = list.filter(e => e.c === "flooding"), soon = list.filter(e => e.c === "possible"), groups = alertGroups();
+  el.hidden = !list.length && !groups.length;
+  if (el.hidden) { el.innerHTML = ""; return; }
   const row = e => {
     const r = e.x.r, f = e.c === "possible", lvl = f ? r.forecast.j.level : r.level;
     return `<li data-concern-key="${esc(keyOf(e.x.s))}"><span class="what"><b>${esc(e.x.s.name)}</b> <span class="kind">${KIND_LABEL[e.x.s.kind]} · ${esc(e.a.name)}</span></span>
@@ -916,7 +948,11 @@ function renderConcern() {
       <button type="button" class="linkbtn" data-show-map="${esc(keyOf(e.x.s))}">Show on map</button>
       <button type="button" class="linkbtn" data-open-board="${esc(keyOf(e.x.s))}">Open on Board</button></li>`;
   };
-  el.innerHTML = `<summary>${now.length ? '<span class="dot"></span>' : ""}Stations of concern: ${[now.length ? `${now.length} at flood level` : "", soon.length ? `${soon.length} may flood` : ""].filter(Boolean).join(" · ")}</summary>
+  const alertRow = g => `<li data-alert="${esc(g.type)}"><span class="what">${alertChip(g.type)} <b>NWS ${esc(g.wfo)}</b>${g.expires ? ` until ${esc(fmtDayTime.format(g.expires))}` : ""}</span>
+      <span>${g.areas.length ? "Covers " + esc(g.areas.join(", ")) : "No Station inside the alert area"}</span></li>`;
+  el.innerHTML = `<summary>${now.length ? '<span class="dot"></span>' : ""}${list.length ? "Stations of concern: " : "NWS flood alerts: "}${[now.length ? `${now.length} at flood level` : "", soon.length ? `${soon.length} may flood` : "",
+      groups.length && list.length ? `${groups.length} NWS alert${groups.length === 1 ? "" : "s"}` : groups.length ? `${groups.length} in effect` : ""].filter(Boolean).join(" · ")}</summary>
+    ${groups.length ? `<h3>NWS flood alerts in effect</h3><ul>${groups.map(alertRow).join("")}</ul>` : ""}
     ${now.length ? `<h3>At or above minor flood level now</h3><ul>${now.map(row).join("")}</ul>` : ""}
     ${soon.length ? `<h3>Below it now, forecast to reach it</h3><ul>${soon.map(row).join("")}</ul>` : ""}`;
   el.open = was;
@@ -933,7 +969,7 @@ function renderBoard() {
     // An area whose own Stations are all silent stays on the Board, saying so: silence is not calm.
     const hidden = a.items.filter(x => !x.nearby && !shown(x)).length;
     const note = hidden ? `<div class="silent-note${items.some(x => !x.nearby) ? "" : " only"}">${hidden} Silent Station${hidden === 1 ? "" : "s"} hidden</div>` : "";
-    return `<section class="area" data-area="${esc(a.name)}"><h2>${esc(a.name)} ${st.stale ? chip("stale", "stale") : ""} ${chip(st.level, label)}</h2>
+    return `<section class="area" data-area="${esc(a.name)}"><h2>${esc(a.name)} ${st.stale ? chip("stale", "stale") : ""} ${(a.alerts || []).slice(0, 1).map(al => alertChip(al.type)).join("")} ${chip(st.level, label)}</h2>
       ${items.map(x => stationHTML(x, x === top)).join("")}${note}</section>`;
   }).join("");
 }
@@ -1053,6 +1089,17 @@ function ensureMap() {
     return d;
   };
   chooseCtl.addTo(map);
+  map.createPane("alertPane").style.zIndex = 350; // under the markers, over the background map
+  const alertCtl = L.control({ position: "topright" });
+  alertCtl.onAdd = () => {
+    const d = L.DomUtil.create("div", "cw-alerts");
+    d.innerHTML = '<label><input type="checkbox" id="showAlerts"> <span class="swatch"></span> <span id="alertsLabel">NWS flood alerts</span></label>';
+    L.DomEvent.disableClickPropagation(d);
+    d.querySelector("input").checked = showAlerts;
+    d.querySelector("input").onchange = e => { showAlerts = e.target.checked; store("cw-alerts", showAlerts ? "1" : "0"); drawAlerts(); };
+    return d;
+  };
+  alertCtl.addTo(map);
   return map;
 }
 
@@ -1133,12 +1180,27 @@ function mapLegend() {
     ${row(shapeSVG("tide_gauge", "normal", "stale", false, px), "stale (dashed outline)")}
     ${row(shapeSVG("tide_gauge", "offline", "offline", false, px), "offline / no current data (grey)")}
     ${row(shapeSVG("tide_gauge", "minor", "fresh", true, px), "sources differ (orange ring)")}
+    <div class="row"><span class="swatch"></span><span>shaded area: NWS flood alert (dashed = advisory), colors as on NWS maps</span></div>
     <div class="row"><span class="halo-key" style="display:inline-block;width:${px}px;height:${px}px;border-radius:50%;border:3px solid ${COLORS().moderate}"></span><span>blinking ring: at or above its minor flood level (listed under Stations of concern)</span></div>
     ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "up", true), "rising fast: river up 0.5 ft in an hour, or tide gauge Surge up 0.4 ft (large dark-red triangle, pulses)")}
     ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "up"), "rising (orange triangle up)")}
     ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "down"), "falling (blue triangle down)")}
     ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "steady"), "steady (grey bar)")}
   </details>`;
+}
+// NWS flood alerts (nws-alerts.js) as shaded areas under the markers, in the NWS's own colors; Advisories are dashed.
+let alerts = [], alertsOk = true, showAlerts = true, alertLayer = null;
+function drawAlerts() {
+  if (!map) return;
+  if (alertLayer) { alertLayer.remove(); alertLayer = null; }
+  const label = document.getElementById("alertsLabel");
+  if (label) label.textContent = `NWS flood alerts (${alerts.length})`;
+  if (!showAlerts || !alerts.length) return;
+  alertLayer = L.geoJSON(alerts.map(a => ({ type: "Feature", properties: { type: a.type, kind: a.kind }, geometry: a.geometry })), {
+    pane: "alertPane", interactive: false,
+    style: f => { const c = NwsAlerts.colorOf(f.properties.type);
+      return { color: c, weight: 3, opacity: .95, fillColor: c, fillOpacity: .22, dashArray: f.properties.kind === "advisory" ? "6 5" : null, className: "cw-alert-area" }; },
+  }).addTo(map);
 }
 function renderMap() {
   if (!map) return;
@@ -1176,6 +1238,7 @@ function renderMap() {
     return L.marker([lat, lon], { interactive: false, keyboard: false,
       icon: L.divIcon({ className: "", html: `<div class="cw-area-label">${esc(a.name)}</div>`, iconSize: null, iconAnchor: [0, 8] }) }).addTo(map);
   });
+  drawAlerts();
   if (!mapFitted) fitAll();
   spreadMarkers();
   mapLegend();
@@ -1549,6 +1612,19 @@ $("loadYes").onclick = () => {
 
 // Station lists, by network, for the "could not be loaded" message
 const MISSING = { coops: "NOAA tide gauges (CO-OPS)", nwps: "NWS river gauges", cdip: "CDIP wave buoys", ndbc: "NDBC wave buoys" };
+// NWS flood alerts for the area, from the NWS watch/warning/advisory map service (the one NOAA's Inundation Dashboard
+// draws from). If it cannot be read the page says so: no alert shown must not look like no alert issued.
+const WWA = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query";
+async function readAlerts(bbox) {
+  const q = new URLSearchParams({ where: "prod_type LIKE '%Flood%' OR prod_type LIKE '%Storm Surge%' OR prod_type LIKE '%High Surf%'",
+    geometry: bbox.join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326", spatialRel: "esriSpatialRelIntersects",
+    outFields: "prod_type,msg_type,sig,wfo,expiration,issuance", f: "geojson" });
+  try {
+    const d = await getJSON(WWA + "?" + q);
+    if (d.error) throw new Error(d.error.message || "service error");
+    alerts = NwsAlerts.floodAlerts(d, new Date()); alertsOk = true;
+  } catch (e) { alerts = []; alertsOk = false; }
+}
 const BIG_AREA = 150; // above this many Stations, suggest a smaller area (the page still shows them all)
 let busy = false;
 async function refresh() {
@@ -1570,18 +1646,22 @@ async function refresh() {
     const stations = def.stations;
     const readings = new Map(await Promise.all(stations.map(async s => [s, await readStation(s)])));
     await riverTrends(readings);
+    await readAlerts(def.bbox);
     areas = def.coastalAreas.map(a => ({ name: a.name, order: a.order, items: [
       ...a.own.map(s => ({ s, r: readings.get(s), nearby: false })),
       ...a.nearby.map(s => ({ s, r: readings.get(s), nearby: true })),
     ] }));
     renderOffices(stations, readings);
+    // Which Coastal areas each alert covers: those with an own Station inside the alert's area.
+    for (const a of areas) a.alerts = alerts.filter(al => a.items.some(x => !x.nearby && NwsAlerts.covers(al, +x.s.lat, +x.s.lon)));
     const n = def.leftOut || 0;
     document.getElementById("banner").innerHTML = (n
       ? `<div class="banner note" id="leftOut">${n} tide ${n === 1 ? "gauge is" : "gauges are"} left out: Great Lakes stations and stations with no tidal datum have no tide prediction or MLLW datum, so there is no Surge and no MLLW reading. River gauges and buoys there still show.</div>` : "") +
+      (alertsOk ? "" : `<div class="banner" data-missing="alerts">NWS flood alerts could not be loaded, so none are shown. That does not mean none are in effect: check <a href="https://www.weather.gov/">weather.gov</a>. The page tries again at the next refresh.</div>`) +
       (def.missing || []).map(k => `<div class="banner" data-missing="${k}">${esc(MISSING[k])} could not be loaded, so they are missing from this view, not absent. The page tries again at the next refresh.</div>`).join("") +
       (stations.length > BIG_AREA
       ? `<div class="banner" id="bigArea">This area has ${stations.length} Stations, which is a lot to read and slow to refresh. A smaller area is easier to watch: use Choose area on the Map.</div>` : "");
-    document.getElementById("updated").textContent = "Refreshed " + fmtTime.format(new Date()) + " · every 5 min";
+    document.getElementById("updated").innerHTML = `Refreshed ${esc(fmtTime.format(new Date()))}<span class="every"> · every 5 min</span>`;
     render();
   } catch (e) {
     document.getElementById("updated").innerHTML = `<span class="err">Refresh failed: ${esc(e.message)}</span>`;
@@ -1703,6 +1783,7 @@ document.getElementById("refresh").onclick = refresh;
 loadLocalLevels();
 compact = recall("cw-compact") === "1";
 showSilent = recall("cw-silent") === "1";
+showAlerts = recall("cw-alerts") !== "0";
 legend();
 initialLayout();
 refresh();

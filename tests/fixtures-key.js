@@ -27,6 +27,8 @@ function fixtureKey(url) {
   if (u.hostname === "api.waterdata.usgs.gov") return u.pathname.includes("/monitoring-locations/") ? "usgs-monitoring-locations.json" : "usgs-continuous.json";
   if ((m = u.pathname.match(/\/nwps\/v1\/gauges\/(\w+)$/))) return `nwps-${m[1]}.json`;
   if (u.pathname.endsWith("/data/waves.json")) return "waves.json";
+  // NWS watch/warning/advisory map service: flood alerts for the area.
+  if (u.hostname === "mapservices.weather.noaa.gov" && u.pathname.endsWith("/WWA/watch_warn_adv/MapServer/1/query")) return "nws-alerts.json";
   // CDIP's data server answers in text and XML; these fixtures are kept as text.
   if (u.hostname === "thredds.cdip.ucsd.edu") {
     if (u.pathname.endsWith("/catalog/cdip/realtime/catalog.xml")) return "cdip-catalog.xml";

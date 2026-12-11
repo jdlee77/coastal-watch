@@ -1264,7 +1264,7 @@ test.describe("Stations of concern", () => {
     const names = await page.locator("#concern li b").allTextContents();
     expect(names).toContain("Astoria (Tongue Point)");
     expect(names).not.toContain("Garibaldi"); // action level only
-    const levels = await page.locator("#concern li .chip:not(.stale)").allTextContents();
+    const levels = await page.locator("#concern li[data-concern-key] .chip:not(.stale)").allTextContents();
     const order = ["minor", "moderate", "major"];
     const ranks = levels.map(l => order.findIndex(o => l.toLowerCase().includes(o)));
     expect(ranks).toEqual([...ranks].sort((p, q) => q - p));
@@ -1299,5 +1299,119 @@ test.describe("Stations of concern", () => {
     const halo = marker(page, "USGS:14301500").locator(".halo");
     await expect(halo).toHaveCount(1);
     expect(await halo.evaluate(h => getComputedStyle(h).animationName)).toBe("none");
+  });
+});
+
+test.describe("Menu bar", () => {
+  for (const [layoutHash, width] of [["#board", 1000], ["#board", 1100], ["#map", 1000], ["#split", 1000], ["#split", 1400], ["#board", 820]]) {
+    test(`the buttons fit on one row at ${width} px wide, ${layoutHash.slice(1)}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await open(page, layoutHash);
+      const h = await page.locator("header").evaluate(e => e.getBoundingClientRect().height);
+      expect(h).toBeLessThan(60); // one row; two rows were about 100
+      for (const id of ["refresh", "silentToggle", "settingsOpen", "textsize"]) {
+        const r = await page.locator("#" + id).evaluate(e => { const b = e.getBoundingClientRect(); return { right: b.right, w: b.width }; });
+        expect(r.w).toBeGreaterThan(30);
+        expect(r.right).toBeLessThanOrEqual(width);
+      }
+    });
+  }
+  test("on a phone the buttons may wrap, and none is cut off", async ({ page }) => {
+    await page.setViewportSize(PHONE);
+    await open(page);
+    for (const id of ["refresh", "silentToggle", "settingsOpen"]) {
+      const right = await page.locator("#" + id).evaluate(e => e.getBoundingClientRect().right);
+      expect(right).toBeLessThanOrEqual(PHONE.width);
+    }
+  });
+});
+
+test.describe("NWS flood alerts", () => {
+  const withAlerts = fn => (key, j) => key === "nws-alerts.json" ? fn(j) : j;
+
+  test("active flood alerts are shaded on the Map under the markers; other alerts and expired ones are left out", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await expect(page.locator("path.cw-alert-area")).toHaveCount(2); // Coastal Flood Advisory and Warning; not Small Craft, not the expired Flood Warning
+    const colors = await page.locator("path.cw-alert-area").evaluateAll(ps => ps.map(p => p.getAttribute("stroke")).sort());
+    expect(colors).toEqual(["#228b22", "#7cfc00"]); // the NWS colors for Coastal Flood Warning and Advisory
+    const dashed = await page.locator("path.cw-alert-area").evaluateAll(ps => ps.map(p => !!p.getAttribute("stroke-dasharray")));
+    expect(dashed.filter(Boolean)).toHaveLength(1); // only the advisory
+    await expect(page.locator("#alertsLabel")).toHaveText("NWS flood alerts (2)");
+    await marker(page, "CO-OPS:9437540").click(); // markers stay clickable over an alert
+    await expect(page.locator(".leaflet-popup")).toContainText("Garibaldi");
+    await expect(page.locator("#maplegend")).toContainText("shaded area: NWS flood alert");
+  });
+
+  test("the switch hides and shows the shading, and the choice is remembered", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await page.locator("#showAlerts").uncheck();
+    await expect(page.locator("path.cw-alert-area")).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator("#showAlerts")).not.toBeChecked();
+    await expect(page.locator("path.cw-alert-area")).toHaveCount(0);
+    await expect(page.locator("#concern")).toContainText("Coastal Flood Advisory"); // the list stays
+    await page.locator("#showAlerts").check();
+    await expect(page.locator("path.cw-alert-area")).toHaveCount(2);
+  });
+
+  test("the banner lists each alert with its office, expiry and the Coastal areas it covers", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board");
+    await page.locator("#concern summary").click();
+    const adv = page.locator('#concern li[data-alert="Coastal Flood Advisory"]');
+    await expect(adv).toContainText("NWS PQR");
+    await expect(adv).toContainText("until Thu, 4:00 AM PST");
+    await expect(adv).toContainText("Covers Tillamook Bay, Nestucca / Lincoln City, Newport");
+    const warn = page.locator('#concern li[data-alert="Coastal Flood Warning"]');
+    await expect(warn).toContainText("NWS MFR");
+    await expect(warn).toContainText("Covers Coos Bay / Coquille, Port Orford / Gold Beach");
+    const order = await page.locator("#concern li[data-alert] .chip").allTextContents();
+    expect(order).toEqual(["Coastal Flood Warning", "Coastal Flood Advisory"]); // warnings first
+    await expect(page.locator("#concern summary")).toContainText("2 NWS alerts");
+  });
+
+  test("a Coastal area's card names the alert over it", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board");
+    await expect(area(page, "Newport").locator("h2 .chip.alert")).toHaveText("Coastal Flood Advisory");
+    await expect(area(page, "Florence").locator("h2 .chip.alert")).toHaveCount(0);
+  });
+
+  test("with no flood alert there is no alert line, and no Station of concern means no banner", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board", { edit: withAlerts(j => { j.features = []; return j; }) });
+    await expect(page.locator("#concern li[data-alert]")).toHaveCount(0);
+    await expect(page.locator("#concern summary")).not.toContainText("NWS");
+    await expect(page.locator("[data-missing=alerts]")).toHaveCount(0);
+  });
+
+  test("an alert with no Station inside it is still listed, saying so", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const far = j => { j.features = [{ type: "Feature", properties: { prod_type: "Flood Watch", wfo: "KOTX", expiration: "2026-11-26T04:00:00-08:00" },
+      geometry: { type: "Polygon", coordinates: [[[-117, 47], [-116, 47], [-116, 48], [-117, 48], [-117, 47]]] } }]; return j; };
+    await open(page, "#board", { edit: withAlerts(far) });
+    await page.locator("#concern summary").click();
+    await expect(page.locator('#concern li[data-alert="Flood Watch"]')).toContainText("No Station inside the alert area");
+  });
+
+  test("if the NWS service cannot be read, the page says so rather than showing no alerts", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await page.route(/mapservices\.weather\.noaa\.gov.*WWA/, r => r.abort());
+    await page.goto("/#board");
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator("[data-missing=alerts]")).toContainText("NWS flood alerts could not be loaded, so none are shown");
+    await expect(page.locator("path.cw-alert-area")).toHaveCount(0);
+  });
+
+  test("an alert alone, with no Station of concern, still shows the banner", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    // Tide gauges at flood in the saved responses are lowered below their levels
+    const low = all(...["9439040", "9435380", "9432780", "9431647"].map(id => tideAt(id, 2)));
+    await open(page, "#board", { edit: low });
+    await expect(page.locator("#concern summary")).toHaveText("NWS flood alerts: 2 in effect");
   });
 });

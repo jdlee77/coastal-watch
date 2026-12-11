@@ -93,6 +93,10 @@ _Avoid_: Tendency, direction, rate
 A Fresh or Stale Station at or above its minor flood level now ("at flood level"), or below it but with a next high tide or NWS forecast crest that reaches it ("may flood"). At flood level blinks on the Map (still and dashed when Stale) and every Station of concern is listed, worst first, in the banner at the top. Uses the levels in use, LOCAL ones included; a Silent Station is never listed. After NOAA's Inundation Dashboard, which blinks the pins of stations that may be flooding.
 _Avoid_: Area of concern (that is the Area of responsibility), alert, alarm
 
+**NWS flood alert**:
+An active NWS Warning, Watch or Advisory for coastal flood, flood, flash flood, storm surge or high surf, with the area it covers. Shaded on the Map in the NWS's own colors (Advisories dashed), listed in the banner with its office and expiry, and named on each Coastal area whose own Stations lie inside it. Read from the NWS watch/warning/advisory map service, the same source NOAA's Inundation Dashboard draws from. It is the agency's alert, kept apart from Coastal Watch's own marks: it does not change a Station's color or Area status. If the service cannot be read, the page says so.
+_Avoid_: Warning (an NWS product level; use "alert" for any of the three), advisory (likewise)
+
 **Rapid rise**:
 A Fresh Station whose Trend is climbing unusually fast and which is at, or within 3 ft of, its lowest flood level in use: a river gauge up 0.5 ft or more in an hour (1.5 ft for a tidal stream, as USGS lists it), or a tide gauge whose Surge is up 0.4 ft or more in an hour. Shown with a larger, solid dark-red triangle on the Map and "rising fast" on the Board. These limits are Coastal Watch's own, set from a month of Oregon readings; no agency publishes a rate-of-rise threshold. A Station with no flood level is never marked, and wave buoys have no Rapid rise.
 _Avoid_: Alarm, surge alert, flash flood (an NWS warning)
