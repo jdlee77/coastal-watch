@@ -6,5 +6,6 @@
   "gulf": "2026-11-25T21:37:37.142Z",
   "florida": "2026-11-25T21:49:20.642Z",
   "duluth": "2026-11-25T22:07:29.717Z"
- }
+ },
+ "note_nws_alerts": "nws-alerts.json is made up: the NWS had no flood alert in Oregon to record. Its properties are shaped like the map service's real answer."
 }

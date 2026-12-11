@@ -27,6 +27,9 @@ It is **not an official warning product**. For tsunami, follow the [National Tsu
 ### Stations of concern
 A Station at or above its minor flood level **blinks** on the Map (a ring in its flood-level color), and a banner at the top lists every one, worst first, with buttons to show it on the Map or the Board. The same banner lists Stations that are below minor flood level now but whose next high tide or NWS forecast crest reaches it ("may flood"). A Stale Station keeps the ring still and dashed. Press the banner to open or close it. This follows NOAA's [Inundation Dashboard](https://tidesandcurrents.noaa.gov/inundationdb/), which blinks the pins of stations that may be flooding. With reduced motion set on the device, the ring does not blink.
 
+### NWS flood alerts
+Active NWS flood alerts (coastal flood, flood, flash flood, storm surge and high surf Warnings, Watches and Advisories) are **shaded on the Map** in the NWS's own colors, with Advisories dashed. The banner under the header lists each one with its office, when it ends and which Coastal areas it covers, and the Board names the alert on each Coastal area inside it. The **NWS flood alerts** switch on the Map hides the shading (the list stays). Alerts come from the NWS watch/warning/advisory map service, as on NOAA's Inundation Dashboard. They are the NWS's alerts and do not change a Station's color or an area's status. If the service cannot be read, the page says so rather than showing none.
+
 ### Trend graphs
 **Trend graph** on any Station (on the Board, or in a Map marker's popup) shows its last 3 days of Readings, with the predicted tide or the NWS river forecast ahead and the flood levels in use. Point at the line to read a value; **Readings as a table** lists one per hour.
 
@@ -69,6 +72,7 @@ For any other area, **Download these Stations** in the Board's footer saves the 
 | River stage, flood levels, forecast crests | River gauges | NWS (National Water Prediction Service); most measured by USGS | Directly from the browser |
 | Nearshore and offshore waves | Waverider buoys (CDIP) | Scripps | Directly from the browser |
 | River Trends | River gauges measured by USGS | USGS | Directly from the browser |
+| Flood alerts | NWS Warnings, Watches and Advisories | NWS | Directly from the browser |
 | Offshore waves | Moored buoys (NDBC) | NOAA | Collected about every 10 minutes by a scheduled job, because NDBC does not let web pages read its files directly |
 
 **Surge** is how far the measured water level is above or below the predicted tide at that moment.

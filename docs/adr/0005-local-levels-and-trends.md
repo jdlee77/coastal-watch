@@ -13,6 +13,8 @@ Three safeguards keep Local levels from passing as official:
 
 **Stations of concern.** NOAA's Inundation Dashboard blinks the pins of stations that may be flooding and lists them in a banner. Coastal Watch does the same, with our levels: "at flood level" is the minor level or higher (the action level is a prompt to watch, not flooding), and "may flood" is a next high tide or river crest that reaches minor. Only "at flood level" blinks, so a blinking ring always means water at flood level now. The banner is collapsed by default, so it does not take the Split screen. NOAA's other layers (coastal flood advisories and warnings, the minor-flood inundation map, cloud cover) are not built.
 
+**NWS flood alerts.** The dashboard's other layer worth having for a watch floor is the NWS's own coastal flood alerts, so the page now reads them from the NWS watch/warning/advisory ArcGIS service (`mapservices.weather.noaa.gov`, the nowCOAST source the dashboard uses; it allows browser requests and needs no key). `api.weather.gov` would also serve them but is not reachable from the build environment, so it could not be tested. Alerts are kept apart from our own marks: they shade the Map and appear in the banner, but they do not change a Station's color or an Area status, so the agency's judgement and ours are never blended. The test recording is made up (the NWS had no Oregon flood alert to record), with properties shaped like the service's real answer. The dashboard's minor-flood inundation map and cloud cover are still not built.
+
 ## Considered options
 
 - **Local levels in the link**, like the Area of responsibility: rejected, because a video-wall link copied around would spread someone's levels to screens that never chose them.
