@@ -12,11 +12,14 @@
   --normal: #2e7d32; --nothr: #607d8b; --nodata: #9aa5ae;
   /* NWS hydrograph colors */
   --action: #ffff00; --minor: #ff9900; --moderate: #ff0000; --major: #cc33ff;
-  --nws: #1565c0; --nos: #00796b;
+  --nws: #1565c0; --nos: #00796b; --local: #6a1b9a;
+  /* Trend marks: rising, falling, steady */
+  --rise: #d84315; --fall: #1565c0; --steady: #78909c;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #0d141b; --card: #16212b; --ink: #e8eef3; --muted: #9aabba; --line: #2a3946;
-          --normal: #4caf50; --nothr: #78909c; --nodata: #5f6b75; --nws: #64b5f6; --nos: #4db6ac; }
+          --normal: #4caf50; --nothr: #78909c; --nodata: #5f6b75; --nws: #64b5f6; --nos: #4db6ac; --local: #ce93d8;
+          --rise: #ff8a65; --fall: #64b5f6; --steady: #90a4ae; }
   .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(.75) contrast(.9); opacity: .8; }
 }
 * { box-sizing: border-box; }
@@ -127,6 +130,40 @@ body.compact .silent-note:not(.only) { display: none; }
 .chip.src.nws { color: var(--nws); border-color: var(--nws); }
 .chip.src.nos { color: var(--nos); border-color: var(--nos); }
 .chip.differ { background: transparent; color: var(--ink); border: 2px solid var(--minor); }
+.chip.src.local { color: var(--local); border-color: var(--local); }
+.chip.changed { background: transparent; color: var(--local); border: 2px dashed var(--local); }
+.trend { font-weight: 600; margin-left: 6px; white-space: nowrap; }
+.trend.up { color: var(--rise); } .trend.down { color: var(--fall); } .trend.steady { color: var(--muted); }
+/* ---- Dialogs: levels, trend graph, settings ---- */
+dialog { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+         padding: 0; width: min(44rem, calc(100% - 24px)); max-height: calc(100% - 24px); }
+dialog::backdrop { background: rgba(0,0,0,.45); }
+dialog .dhead { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+dialog .dhead h2 { font-size: 1.1rem; margin: 0; flex: 1; }
+dialog .dbody { padding: 10px 14px 14px; }
+dialog .muted { color: var(--muted); font-size: .9rem; }
+dialog .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+dialog button.primary { background: var(--ink); color: var(--card); }
+dialog button.danger { border-color: var(--moderate); }
+.levels-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 8px; margin-top: 8px; }
+.levels-grid label { display: flex; flex-direction: column; gap: 2px; font-size: .85rem; font-weight: 600; }
+.levels-grid input { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; }
+.warnbox { margin-top: 10px; padding: 8px 12px; border-radius: 8px; border: 2px solid var(--minor); }
+.warnbox b:first-child { display: block; margin-bottom: 4px; }
+#levelsProblem:empty, #settingsProblem:empty { display: none; }
+#settingsDialog table { border-collapse: collapse; width: 100%; font-size: .9rem; margin-top: 6px; }
+#settingsDialog th, #settingsDialog td { text-align: left; padding: 4px 6px; border-top: 1px solid var(--line); vertical-align: top; }
+#trendChart { position: relative; margin-top: 8px; }
+#trendChart svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+#trendChart .axis text { fill: var(--muted); font-size: 12px; }
+#trendChart .grid line { stroke: var(--line); }
+#trendChart .tip { position: absolute; pointer-events: none; background: var(--card); border: 1px solid var(--line);
+                   border-radius: 6px; padding: 3px 8px; font-size: .85rem; white-space: nowrap; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+#trendChart .tip[hidden] { display: none; }
+.chart-key { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: .85rem; color: var(--muted); margin-top: 6px; }
+.chart-key svg { vertical-align: middle; margin-right: 4px; }
+#trendTable table { border-collapse: collapse; font-size: .85rem; margin-top: 4px; }
+#trendTable td, #trendTable th { padding: 2px 10px 2px 0; text-align: left; }
 .explain { margin: 8px 16px 0; background: var(--card); border: 1px solid var(--line); border-radius: 8px;
            padding: 6px 12px; font-size: .9rem; }
 .explain summary { cursor: pointer; font-weight: 600; }
@@ -161,6 +198,7 @@ footer a { color: inherit; }
   <button id="refresh" type="button">Refresh now</button>
   <button id="compact" type="button" aria-pressed="false">Compact</button>
   <button id="silentToggle" type="button" aria-pressed="false" title="Show or hide Silent Stations: no Reading in the last 24 hours">Silent (0)</button>
+  <button id="settingsOpen" type="button" title="Levels set here, and saving or loading settings">Settings</button>
 </header>
 <div class="note" id="note" role="status"></div>
 <div id="layout">
@@ -199,9 +237,10 @@ footer a { color: inherit; }
   </dl>
 </details>
 <div id="banner"></div>
+<div id="localNote"></div>
 <main id="areas"></main>
 <footer>
-  Readings from NOAA CO-OPS, NOAA NDBC, Scripps CDIP, USGS (via NWS NWPS). Thresholds are the operators' published levels.
+  Readings from NOAA CO-OPS, NOAA NDBC, Scripps CDIP, USGS (via NWS NWPS). Thresholds are the operators' published levels, except levels set here, which are marked LOCAL.
   Tide water levels are feet above MLLW; river levels are gage stage in feet. Times are local to the area, with the zone shown.
   Not an official warning product. For tsunami, follow the <a href="https://www.tsunami.gov/">National Tsunami Warning Center</a>.
   Background map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a>.
@@ -211,7 +250,67 @@ footer a { color: inherit; }
 </section>
 </div>
 <script src="vendor/leaflet/leaflet.js"></script>
+<dialog id="levelsDialog" aria-labelledby="levelsTitle">
+  <div class="dhead"><h2 id="levelsTitle">Flood levels</h2><button type="button" data-close>Close</button></div>
+  <form class="dbody" id="levelsForm" method="dialog" novalidate>
+    <div class="muted" id="levelsUnit"></div>
+    <div id="levelsPublished"></div>
+    <div id="levelsEdit">
+      <div class="levels-grid">
+        <label>Action <input type="number" step="0.1" inputmode="decimal" name="action"></label>
+        <label>Minor <input type="number" step="0.1" inputmode="decimal" name="minor"></label>
+        <label>Moderate <input type="number" step="0.1" inputmode="decimal" name="moderate"></label>
+        <label>Major <input type="number" step="0.1" inputmode="decimal" name="major"></label>
+      </div>
+      <p class="muted">Leave a step empty to skip it. Levels set here are kept in this browser only and are marked
+        <span class="chip src local">LOCAL</span> wherever they are used.</p>
+      <div class="err" id="levelsProblem" role="alert"></div>
+      <div class="row"><button type="submit" class="primary" id="levelsSave">Save</button>
+        <button type="button" id="levelsReset">Reset to published levels</button>
+        <button type="button" data-close>Cancel</button></div>
+    </div>
+    <div id="levelsConfirm" hidden>
+      <div class="warnbox" role="alert"><b>⚠ This changes published flood levels</b><span id="levelsWarnText"></span></div>
+      <div class="row"><button type="button" class="primary danger" id="levelsConfirmYes">Yes, use my levels</button>
+        <button type="button" id="levelsConfirmNo">Go back</button></div>
+    </div>
+  </form>
+</dialog>
+<dialog id="trendDialog" aria-labelledby="trendTitle">
+  <div class="dhead"><h2 id="trendTitle">Trend</h2><button type="button" data-close>Close</button></div>
+  <div class="dbody">
+    <div class="muted" id="trendSummary"></div>
+    <div id="trendChart"></div>
+    <div class="chart-key" id="trendKey"></div>
+    <details id="trendTable"><summary>Readings as a table</summary><div></div></details>
+  </div>
+</dialog>
+<dialog id="settingsDialog" aria-labelledby="settingsTitle">
+  <div class="dhead"><h2 id="settingsTitle">Settings</h2><button type="button" data-close>Close</button></div>
+  <div class="dbody">
+    <h3>Levels set here</h3>
+    <div id="settingsLevels"></div>
+    <div class="row"><button type="button" class="danger" id="resetAll">Reset all to published levels</button></div>
+    <div class="warnbox" id="resetAllConfirm" hidden><b>Remove every level set here?</b>
+      <span id="resetAllText"></span>
+      <div class="row"><button type="button" class="primary danger" id="resetAllYes">Yes, remove them</button>
+        <button type="button" id="resetAllNo">Keep them</button></div></div>
+    <h3>Save and load</h3>
+    <p class="muted">Levels and view choices (Layout, text size, Compact, Silent Stations) are kept in this browser.
+      Save them to a file to keep a copy, or to load them on another screen, such as the video wall.</p>
+    <div class="row"><button type="button" id="saveSettings">Save settings to a file</button>
+      <label><button type="button" id="loadSettingsBtn">Load settings from a file</button>
+        <input type="file" id="loadSettings" accept=".json,application/json" hidden></label></div>
+    <div class="err" id="settingsProblem" role="alert"></div>
+    <div class="warnbox" id="loadConfirm" hidden><b>Load these settings?</b>
+      <span id="loadText"></span>
+      <div class="row"><button type="button" class="primary" id="loadYes">Load them</button>
+        <button type="button" id="loadNo">Cancel</button></div></div>
+  </div>
+</dialog>
 <script src="coastal-areas.js"></script>
+<script src="trend.js"></script>
+<script src="local-levels.js"></script>
 <script>
 "use strict";
 // ---- Domain rules (see CONTEXT.md) -------------------------------------
@@ -313,16 +412,20 @@ async function readCdipLatest() {
   const sites = new Map();
   d.metaSiteLabel.forEach((label, i) => {
     let reading = null;
-    for (let t = d.waveTime.length - 1; t >= 0 && !reading; t--) {
+    const series = []; // every good wave height of the 3 days, oldest first, for the Trend and its graph
+    for (let t = d.waveTime.length - 1; t >= 0; t--) {
       const hs = d.waveHs[t][i], flag = d.waveFlagPrimary[t][i];
       if (!(hs >= 0) || hs > 50 || (flag !== 1 && flag !== 2)) continue;
       const off = d.waveTimeOffset[t][i] > -99999 ? d.waveTimeOffset[t][i] : 0;
+      const time = new Date((d.waveTime[t] + off) * 1000);
+      series.unshift({ t: time.getTime(), v: +(hs * M_TO_FT).toFixed(1) });
+      if (reading) continue;
       const tp = d.waveTp[t][i], dp = d.waveDp[t][i];
-      reading = { time: new Date((d.waveTime[t] + off) * 1000), height_ft: +(hs * M_TO_FT).toFixed(1),
+      reading = { time, height_ft: +(hs * M_TO_FT).toFixed(1),
                   period_s: tp > 0 ? tp : null, direction_deg: dp >= 0 && dp <= 360 ? dp : null };
     }
     sites.set(label, { label, name: cdipName(d.metaStationName[i]), wmo: d.metaWMOid[i],
-                       lat: d.metaLatitude[i], lon: d.metaLongitude[i], reading });
+                       lat: d.metaLatitude[i], lon: d.metaLongitude[i], reading, series });
   });
   return sites;
 }
@@ -453,6 +556,7 @@ const metaCache = {};
 const SOURCES = {
   nws: { tag: "NWS", title: "NWS forecast office flood level" },
   nos: { tag: "NOAA", title: "NOAA derived flood level (national formula)" },
+  local: { tag: "LOCAL", title: "Level set here in Coastal Watch, not published by any agency" },
 };
 // A tide gauge's MLLW datum (its value in station datum), or null when it has none. Read once per station.
 const datumCache = {};
@@ -481,10 +585,11 @@ async function tideThresholds(id) {
   return (metaCache[id] = sets);
 }
 // Evaluate a value against every Threshold set; the station takes the worst level
-// any source gives, so a warning from either agency is never hidden.
+// any source gives, so a warning from either agency is never hidden. A published set
+// replaced by Local levels is still evaluated, for display, but does not count.
 function judge(value, sets) {
   const per = sets.map(s => ({ ...s, level: levelOf(value, s.thr) }));
-  const withThr = per.filter(s => s.level != null);
+  const withThr = per.filter(s => s.level != null && !s.replaced);
   if (!withThr.length) return { level: null, by: [], differ: false, per };
   const worst = withThr.reduce((a, s) => rank(s.level) > rank(a) ? s.level : a, "normal");
   return { level: worst, by: withThr.filter(s => s.level === worst).map(s => s.key),
@@ -495,23 +600,22 @@ async function tideGauge(s) {
   const id = s.station_id, now = new Date();
   const b = ymd(new Date(now - 864e5)), e = ymd(new Date(+now + 864e5));
   const [obs, pred, hilo, meta] = await Promise.all([
-    getJSON(`${COOPS}&station=${id}&product=water_level&date=latest`),
+    getJSON(`${COOPS}&station=${id}&product=water_level&range=3`), // the last 3 hours: latest Reading and Trend
     getJSON(`${COOPS}&station=${id}&product=predictions&interval=6&begin_date=${b}&end_date=${e}`),
     getJSON(`${COOPS}&station=${id}&product=predictions&interval=hilo&begin_date=${b}&end_date=${e}`),
     tideThresholds(id),
   ]);
   const office = s.office || "the NWS forecast office";
-  const o = obs.data && obs.data[0];
+  const series = (obs.data || []).filter(x => x.v !== "").map(x => ({ t: coopsTime(x.t).getTime(), v: parseFloat(x.v) }));
+  const o = series[series.length - 1];
   if (!o) throw new Error(obs.error ? obs.error.message : "no data");
-  const t = coopsTime(o.t), v = parseFloat(o.v);
+  const t = new Date(o.t), v = o.v;
   const p = (pred.predictions || []).find(x => coopsTime(x.t).getTime() === t.getTime());
   const surge = p ? v - parseFloat(p.v) : null;
   const nextHigh = (hilo.predictions || []).map(x => ({ t: coopsTime(x.t), v: parseFloat(x.v), type: x.type }))
                    .find(x => x.type === "H" && x.t > now);
-  const fc = nextHigh ? { t: nextHigh.t, v: nextHigh.v, label: "Next high tide (predicted)",
-                          j: judge(nextHigh.v, meta) } : null;
-  const j = judge(v, meta);
-  return { t, value: v, display: ft(v), surge, office, j, level: j.level, forecast: fc };
+  const fc = nextHigh ? { t: nextHigh.t, v: nextHigh.v, label: "Next high tide (predicted)" } : null;
+  return { t, value: v, display: ft(v), surge, office, published: meta, forecast: fc, trend: Trend.trendOf(series, "tide_gauge") };
 }
 
 async function riverGage(s) {
@@ -530,12 +634,12 @@ async function riverGage(s) {
   let fc = null;
   if (f && f.data && f.data.length) {
     const crest = f.data.reduce((a, b) => (b.primary > a.primary ? b : a));
-    fc = { t: new Date(crest.validTime), v: crest.primary, label: "Forecast crest (NWS)",
-           j: judge(crest.primary, [{ key: "nws", thr: any ? thr : null }]) };
+    fc = { t: new Date(crest.validTime), v: crest.primary, label: "Forecast crest (NWS)" };
   }
   const office = g.wfo && g.wfo.name ? "NWS " + g.wfo.name : s.office || "the NWS forecast office";
-  const j = judge(v, [{ key: "nws", thr: any ? thr : null }]);
-  return { t, value: v, display: ft(v), office, j, level: j.level, forecast: fc };
+  // The Trend comes from USGS's own record of the gauge, when USGS measures it (riverTrends).
+  return { t, value: v, display: ft(v), office, published: [{ key: "nws", thr: any ? thr : null }], forecast: fc,
+           usgsId: g.usgsId || (s.network === "USGS" ? s.station_id : null), trend: null };
 }
 
 let wavesCache = null;
@@ -550,14 +654,14 @@ function waveReading(r) {
   const bits = [];
   if (r.period_s != null) bits.push(Math.round(r.period_s) + " s");
   if (r.direction_deg != null) bits.push("from " + compass(r.direction_deg) + " (" + Math.round(r.direction_deg) + "°)");
-  return { t: new Date(r.time), value: r.height_ft, display: ft(r.height_ft), detail: bits.join(", "), j: null, level: null };
+  return { t: new Date(r.time), value: r.height_ft, display: ft(r.height_ft), detail: bits.join(", "), published: [], trend: null };
 }
 // CDIP buoys are read straight from CDIP's 3-day file (site label = ID + "p1").
 async function cdipBuoy(s) {
   const sites = await cdipLatest();
   const w = sites.get(s.station_id + "p1");
   if (!w || !w.reading) throw new Error("no wave data in the last 3 days");
-  return waveReading(w.reading);
+  return { ...waveReading(w.reading), trend: Trend.trendOf(w.series, "wave_buoy") };
 }
 async function readStation(s) {
   try {
@@ -568,6 +672,56 @@ async function readStation(s) {
   } catch (e) {
     return { t: null, level: null, error: e.message || String(e) };
   }
+}
+// River Trends from USGS's own record of the last 3 hours (gage height), one request for every
+// USGS-measured river gauge in the area. NWS's own history of a gauge is a month long (about 0.5 MB
+// a gauge), too much to read every 5 minutes; it is read only when a Trend graph is opened.
+const USGS_IV = "https://api.waterdata.usgs.gov/ogcapi/v0/collections/continuous/items?f=json&parameter_code=00065&time=PT3H&limit=10000&properties=monitoring_location_id,time,value&monitoring_location_id=";
+async function riverTrends(readings) {
+  const rivers = [...readings].filter(([s, r]) => s.kind === "river_gage" && r.usgsId && !r.error);
+  for (let i = 0; i < rivers.length; i += 50) {
+    const batch = rivers.slice(i, i + 50);
+    try {
+      const d = await getJSON(USGS_IV + batch.map(([, r]) => "USGS-" + r.usgsId).join(","));
+      const by = new Map();
+      for (const f of d.features || []) {
+        const p = f.properties, v = parseFloat(p.value);
+        if (!Number.isFinite(v)) continue;
+        if (!by.has(p.monitoring_location_id)) by.set(p.monitoring_location_id, []);
+        by.get(p.monitoring_location_id).push({ t: Date.parse(p.time), v });
+      }
+      for (const [, r] of batch) r.trend = Trend.trendOf(by.get("USGS-" + r.usgsId), "river_gage");
+    } catch (e) { /* no river Trends this refresh; Readings still show */ }
+  }
+}
+
+// ---- Local levels (CONTEXT.md "Local level") ----------------------------
+// Levels a viewer sets for a Station, kept in this browser by Station key ("NWPS:TLMO3").
+// They replace any published levels for that Station's Threshold level; the published ones stay listed.
+let localLevels = {};
+function loadLocalLevels() {
+  try {
+    const saved = JSON.parse(recall("cw-levels") || "{}");
+    localLevels = Object.fromEntries(Object.entries(saved).filter(([, l]) => !LocalLevels.checkLevels(l)));
+  } catch (e) { localLevels = {}; }
+}
+function storeLocalLevels() { store("cw-levels", JSON.stringify(localLevels)); }
+const hasPublished = r => (r.published || []).some(p => p.thr);
+function levelSets(s, r) {
+  const own = localLevels[keyOf(s)];
+  if (!own) return r.published || [];
+  const thr = Object.fromEntries(LocalLevels.STEPS.map(k => [k, own[k]]));
+  return [...(r.published || []).map(p => ({ ...p, replaced: !!p.thr })), { key: "local", thr }];
+}
+// The Threshold result of a Reading and its Forecast, from published and Local levels. Worked out at
+// each render, so a change to Local levels shows at once.
+function judgeReading(s, r) {
+  if (r.error || r.value == null) return;
+  const sets = levelSets(s, r);
+  r.j = judge(r.value, sets);
+  r.level = r.j.level;
+  r.local = !!localLevels[keyOf(s)];
+  if (r.forecast) r.forecast.j = judge(r.forecast.v, sets);
 }
 
 // ---- Area status (CONTEXT.md "Area status") ----------------------------
@@ -596,32 +750,48 @@ function levelChip(r) {
   if (r.error || r.fresh === "offline") return chip("nodata", r.fresh === "offline" && !r.error ? "offline" : "no data");
   if (r.level == null) return chip("nothr", "no threshold");
   // When sources disagree, say which one gives the level shown.
-  const who = r.j && r.j.differ ? " · " + r.j.by.map(k => SOURCES[k].tag).join("+") : "";
+  const who = r.j && (r.j.differ || r.j.by.includes("local")) ? " · " + r.j.by.map(k => SOURCES[k].tag).join("+") : "";
   return chip(r.level, (r.level === "normal" ? "below flood" : r.level) + who);
 }
 function srcTag(key) { return `<span class="chip src ${key}" title="${esc(SOURCES[key].title)}">${SOURCES[key].tag}</span>`; }
 const lvlText = l => l === "normal" ? "below flood" : l;
 // One line per Threshold source: tag, who sets it, the levels, and the result for this Reading.
+const WHO = { nos: "derived flood levels (national formula)", local: "levels set here" };
+const levelList = thr => LEVELS.slice(1).filter(k => thr[k] != null).map(k => `${k} ${thr[k]}`).join(" · ");
 function thresholdLines(r) {
   if (!r.j) return [];
   return r.j.per.map(s => {
-    const who = s.key === "nws" ? r.office.replace(/^NWS /, "") + " office flood levels" : "derived flood levels (national formula)";
+    const who = s.key === "nws" ? r.office.replace(/^NWS /, "") + " office flood levels" : WHO[s.key];
     if (!s.thr) return `${srcTag(s.key)} ${esc(who)}: none published for this gauge` +
                        (s.key === "nws" ? ` (confirm with ${esc(r.office)})` : "");
-    const parts = LEVELS.slice(1).filter(k => s.thr[k] != null).map(k => `${k} ${s.thr[k]}`);
-    return `${srcTag(s.key)} ${esc(who)}: ${esc(parts.join(" · "))} ft → ${chip(s.level, lvlText(s.level))}`;
+    if (s.replaced) return `${srcTag(s.key)} ${esc(who)}: ${esc(levelList(s.thr))} ft · <i>not used: replaced by levels set here</i>`;
+    return `${srcTag(s.key)} ${esc(who)}: ${esc(levelList(s.thr))} ft → ${chip(s.level, lvlText(s.level))}`;
   });
 }
+const TREND_WORD = { up: "rising", down: "falling", steady: "steady" };
+const TREND_MARK = { up: "▲", down: "▼", steady: "▬" };
+function trendText(tr) {
+  if (!tr) return "";
+  const amt = tr.dir === "steady" ? "" : ` ${Math.abs(tr.change).toFixed(1)} ft`;
+  return `${TREND_WORD[tr.dir]}${amt} in ${tr.hours} h`;
+}
+// A Trend shows only for a Station that is not Silent: an old Reading has no current direction.
+const trendOf = r => !r.error && r.fresh !== "offline" ? r.trend || null : null;
 const keyOf = s => s.network + ":" + s.station_id;
 const cardId = key => "card-" + key.replace(/[^A-Za-z0-9]/g, "-");
 function stationHTML(x, top, inPopup) {
   const s = x.s, r = x.r, key = keyOf(s);
   const cls = ["st", x.nearby ? "nearby" : "", top ? "top" : "", r.fresh ? "is-" + r.fresh : ""].join(" ");
   const idAttr = !x.nearby && !inPopup ? ` id="${cardId(key)}"` : "";
-  const link = inPopup ? `<button type="button" class="linkbtn" data-open-board="${esc(key)}">Open on Board</button>`
-                       : `<button type="button" class="linkbtn" data-show-map="${esc(key)}">Show on map</button>`;
+  const link = (inPopup ? `<button type="button" class="linkbtn" data-open-board="${esc(key)}">Open on Board</button>`
+                        : `<button type="button" class="linkbtn" data-show-map="${esc(key)}">Show on map</button>`) +
+    `<button type="button" class="linkbtn" data-trend="${esc(key)}">Trend graph</button>` +
+    `<button type="button" class="linkbtn" data-levels="${esc(key)}">Levels</button>`;
+  const changed = r.local ? chip("changed", hasPublished(r) ? "levels changed here" : "levels set here") : "";
   const tags = [x.nearby ? chip("near", "nearby") : "", r.fresh === "stale" ? chip("stale", "stale") : "",
-                r.j && r.j.differ ? chip("differ", "sources differ") : ""].join(" ");
+                r.j && r.j.differ ? chip("differ", "sources differ") : "", changed].join(" ");
+  const tr = trendOf(r);
+  const trend = tr ? ` <span class="trend ${tr.dir}" data-trend-dir="${tr.dir}">${TREND_MARK[tr.dir]} ${esc(trendText(tr))}</span>` : "";
   let sub = [];
   if (r.surge != null) sub.push(esc(`Surge ${r.surge >= 0 ? "+" : "−"}${Math.abs(r.surge).toFixed(1)} ft vs predicted tide`));
   if (r.detail) sub.push(esc(r.detail));
@@ -629,11 +799,11 @@ function stationHTML(x, top, inPopup) {
   if (r.forecast) {
     const fj = r.forecast.j;
     const fl = fj && fj.level && fj.level !== "normal"
-      ? " " + chip(fj.level, fj.level + (fj.differ ? " · " + fj.by.map(k => SOURCES[k].tag).join("+") : "")) : "";
+      ? " " + chip(fj.level, fj.level + (fj.differ || fj.by.includes("local") ? " · " + fj.by.map(k => SOURCES[k].tag).join("+") : "")) : "";
     sub.push(esc(`${r.forecast.label}: ${ft(r.forecast.v)} ${fmtDayTime.format(r.forecast.t)}`) + fl);
   }
   const time = r.error ? `<span class="err">Could not get a Reading: ${esc(r.error)}</span>`
-             : `<span class="time ${r.fresh !== "fresh" ? "stale" : ""}">${fmtTime.format(r.t)} (${ageText(r.t)})${r.fresh === "offline" ? " · offline" : ""}</span>`;
+             : `<span class="time ${r.fresh !== "fresh" ? "stale" : ""}">${fmtTime.format(r.t)} (${ageText(r.t)})${r.fresh === "offline" ? " · offline" : ""}</span>${trend}`;
   return `<div class="${cls}"${idAttr} data-key="${esc(key)}">
     <div class="name">${esc(s.name)} <span class="kind">${KIND_LABEL[s.kind]}${x.nearby || inPopup ? " · " + (x.nearby ? "from " : "") + esc(s.area) : ""}</span> ${tags}</div>
     <div class="val">${r.error ? "–" : esc(r.display)} ${levelChip(r)}</div>
@@ -659,13 +829,19 @@ let areas = [], compact = false, layout = "board";
 const isCompact = () => compact || layout === "split"; // Split always shows the Board in Compact
 // Shared rules are computed once per render and read by both the Board and the Map.
 function render() {
-  for (const a of areas) for (const x of a.items) x.r.fresh = x.r.t ? freshness(x.r.t, x.s.network) : "offline";
+  for (const a of areas) for (const x of a.items) { x.r.fresh = x.r.t ? freshness(x.r.t, x.s.network) : "offline"; judgeReading(x.s, x.r); }
   for (const a of areas) a.status = areaStatus(a.items.filter(x => !x.nearby));
   const silent = areas.reduce((n, a) => n + a.items.filter(x => !x.nearby && isSilent(x.r)).length, 0);
   const t = document.getElementById("silentToggle");
   t.textContent = `Silent (${silent})`;
   t.setAttribute("aria-pressed", String(showSilent));
   t.title = (showSilent ? "Hide" : "Show") + ` ${silent} Silent Station${silent === 1 ? "" : "s"}: no Reading in the last 24 hours`;
+  // Local levels in use are always announced: a shared screen must not pass them off as published levels.
+  const local = areas.flatMap(a => a.items.filter(x => !x.nearby && x.r.local));
+  const replacing = local.filter(x => hasPublished(x.r)).length;
+  $("localNote").innerHTML = local.length ? `<div class="banner" id="localLevels">${chip("changed", "local levels")}
+    ${local.length} Station${local.length === 1 ? " uses" : "s use"} levels set here in this browser${replacing ? `, ${replacing} of them in place of published levels` : ""}:
+    ${esc(local.map(x => x.s.name).join(", "))}. <button type="button" class="linkbtn" data-open-settings>Settings</button></div>` : "";
   renderBoard();
   renderMap();
 }
@@ -743,14 +919,24 @@ document.getElementById("dlCsv").onclick = e => {
 // ---- Map ---------------------------------------------------------------
 const COLORS = () => { const cs = getComputedStyle(document.documentElement);
   const v = n => cs.getPropertyValue("--" + n).trim(); return { normal: v("normal"), action: v("action"), minor: v("minor"),
-  moderate: v("moderate"), major: v("major"), nothr: v("nothr"), nodata: v("nodata"), ink: v("ink"), card: v("card"), differ: v("minor") }; };
+  moderate: v("moderate"), major: v("major"), nothr: v("nothr"), nodata: v("nodata"), ink: v("ink"), card: v("card"), differ: v("minor"),
+  rise: v("rise"), fall: v("fall"), steady: v("steady") }; };
 // What a marker shows: Threshold level, "nothr", or "nodata"/"offline".
 function markerState(r) {
   if (r.error) return "nodata";
   if (r.fresh === "offline") return "offline";
   return r.level == null ? "nothr" : r.level;
 }
-function shapeSVG(kind, state, fresh, differ, px) {
+// The Trend mark beside a marker's top right: a triangle pointing up (rising) or down (falling), or a bar (steady).
+function trendSVG(dir, px) {
+  if (!dir) return "";
+  const C = COLORS(), cx = px * 1.02, cy = px * .02, r = px * .3, sw = px * .07;
+  const shape = dir === "up" ? `<polygon points="${cx},${cy - r} ${cx + r},${cy + r * .75} ${cx - r},${cy + r * .75}" fill="${C.rise}"/>`
+    : dir === "down" ? `<polygon points="${cx},${cy + r} ${cx + r},${cy - r * .75} ${cx - r},${cy - r * .75}" fill="${C.fall}"/>`
+    : `<rect x="${cx - r}" y="${cy - r * .35}" width="${2 * r}" height="${r * .7}" rx="${r * .2}" fill="${C.steady}"/>`;
+  return `<g class="trend-mark" stroke="${C.card}" stroke-width="${sw}" paint-order="stroke">${shape}</g>`;
+}
+function shapeSVG(kind, state, fresh, differ, px, trend) {
   const C = COLORS(), h = px / 2, w = px * .42;
   const fill = state === "offline" || state === "nodata" ? C.nodata : state === "nothr" ? C.card : C[state];
   const stroke = state === "nothr" ? C.nothr : C.ink;
@@ -760,7 +946,7 @@ function shapeSVG(kind, state, fresh, differ, px) {
     : kind === "river_gage" ? `<polygon points="${h},${h - w * 1.1} ${h + w * 1.05},${h + w * .8} ${h - w * 1.05},${h + w * .8}"/>`
     : `<polygon points="${h},${h - w * 1.1} ${h + w * 1.1},${h} ${h},${h + w * 1.1} ${h - w * 1.1},${h}"/>`;
   const ring = differ ? `<circle cx="${h}" cy="${h}" r="${w * 1.55}" fill="none" stroke="${C.differ}" stroke-width="${sw * 1.2}"/>` : "";
-  return `<svg width="${px}" height="${px}" viewBox="0 0 ${px} ${px}">${ring}<g fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}>${shape}</g></svg>`;
+  return `<svg width="${px}" height="${px}" viewBox="0 0 ${px} ${px}">${ring}<g fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}>${shape}</g>${trendSVG(trend, px)}</svg>`;
 }
 const STATE_TEXT = { offline: "offline", nodata: "no current data", nothr: "no threshold", normal: "below flood" };
 let map = null, markers = new Map(), areaLabels = [], mapTouched = false, mapFitted = false;
@@ -869,6 +1055,9 @@ function mapLegend() {
     ${row(shapeSVG("tide_gauge", "normal", "stale", false, px), "stale (dashed outline)")}
     ${row(shapeSVG("tide_gauge", "offline", "offline", false, px), "offline / no current data (grey)")}
     ${row(shapeSVG("tide_gauge", "minor", "fresh", true, px), "sources differ (orange ring)")}
+    ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "up"), "rising (red triangle up)")}
+    ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "down"), "falling (blue triangle down)")}
+    ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "steady"), "steady (grey bar)")}
   </details>`;
 }
 function renderMap() {
@@ -879,9 +1068,10 @@ function renderMap() {
   for (const x of own) {
     const key = keyOf(x.s); seen.add(key);
     const state = markerState(x.r), differ = !!(x.r.j && x.r.j.differ && !x.r.error && x.r.fresh !== "offline");
-    const label = `${x.s.name}, ${KIND_LABEL[x.s.kind].toLowerCase()}, ${STATE_TEXT[state] || state}${x.r.fresh === "stale" ? ", stale" : ""}${differ ? ", sources differ" : ""}`;
+    const tr = trendOf(x.r);
+    const label = `${x.s.name}, ${KIND_LABEL[x.s.kind].toLowerCase()}, ${STATE_TEXT[state] || state}${x.r.fresh === "stale" ? ", stale" : ""}${differ ? ", sources differ" : ""}${x.r.local ? ", levels set here" : ""}${tr ? ", " + trendText(tr) : ""}`;
     const html = `<div class="cw-marker" role="button" tabindex="0" aria-label="${esc(label)}" title="${esc(label)}" data-station="${esc(key)}"
-      data-kind="${x.s.kind}" data-state="${state}" data-fresh="${x.r.fresh}" data-differ="${differ}">${shapeSVG(x.s.kind, state, x.r.fresh, differ, px)}</div>`;
+      data-kind="${x.s.kind}" data-state="${state}" data-fresh="${x.r.fresh}" data-differ="${differ}" data-trend-dir="${tr ? tr.dir : ""}">${shapeSVG(x.s.kind, state, x.r.fresh, differ, px, tr && tr.dir)}</div>`;
     const icon = L.divIcon({ html, className: "", iconSize: [px, px], iconAnchor: [px / 2, px / 2] });
     let m = markers.get(key);
     if (!m) {
@@ -981,6 +1171,13 @@ function focusArea(name) {
   setTimeout(() => keys.forEach(pulse), 300);
 }
 document.addEventListener("click", e => {
+  if (e.target.closest("[data-open-settings]")) { $("settingsOpen").click(); return; }
+  const lv = e.target.closest("[data-levels],[data-trend]");
+  if (lv && !e.target.closest("#settingsLevels [data-reset]")) {
+    e.preventDefault();
+    if (lv.dataset.levels) { if ($("settingsDialog").open) $("settingsDialog").close(); openLevels(lv.dataset.levels); } else openTrend(lv.dataset.trend);
+    return;
+  }
   const t = e.target.closest("[data-show-map],[data-open-board]");
   if (t) { e.preventDefault(); if (t.dataset.showMap) showOnMap(t.dataset.showMap); else openOnBoard(t.dataset.openBoard); return; }
   if (layout === "split") { const sec = e.target.closest("#boardPane .area"); if (sec) focusArea(sec.dataset.area); }
@@ -1013,6 +1210,261 @@ function renderOffices(stations, readings) {
     .map(([o, c]) => `<li><b>${esc(o)}</b>: ${esc(c.first.name)}${c.last !== c.first ? " to " + esc(c.last.name) : ""}</li>`).join("");
 }
 
+// ---- Dialogs ------------------------------------------------------------
+const $ = id => document.getElementById(id);
+const itemOf = key => { for (const a of areas) for (const x of a.items) if (keyOf(x.s) === key) return x; return null; };
+const UNIT = { tide_gauge: "Water level, feet above MLLW (the same scale as the Reading)",
+               river_gage: "River stage, feet (the same scale as the Reading)",
+               wave_buoy: "Wave height, feet" };
+for (const d of document.querySelectorAll("dialog")) {
+  d.addEventListener("click", e => { if (e.target.closest("[data-close]")) d.close(); });
+}
+function publishedText(x) {
+  const pub = (x.r.published || []).filter(p => p.thr);
+  if (!pub.length) return "";
+  return pub.map(p => `${p.key === "nws" ? (x.r.office || "NWS") : "NOAA national formula"}: ${levelList(p.thr)} ft`).join("; ");
+}
+
+// Levels: set, change or reset a Station's Local levels.
+let levelsKey = null, levelsPending = null;
+function openLevels(key) {
+  const x = itemOf(key); if (!x) return;
+  if (map) map.closePopup();
+  levelsKey = key; levelsPending = null;
+  $("levelsTitle").textContent = "Flood levels: " + x.s.name;
+  $("levelsUnit").textContent = KIND_LABEL[x.s.kind] + " · " + UNIT[x.s.kind];
+  const pub = (x.r.published || []).filter(p => p.thr);
+  $("levelsPublished").innerHTML = pub.length
+    ? "<p>Published levels: " + pub.map(p => `${srcTag(p.key)} ${esc(p.key === "nws" ? (x.r.office || "NWS") : "NOAA national formula")}: ${esc(levelList(p.thr))} ft`).join("<br>") + "</p>"
+    : x.r.error ? `<p>No Reading right now, so it is not known whether ${esc(x.s.name)} has published levels.</p>`
+    : `<p>No flood levels are published for this Station. Levels you set here color its Readings.</p>`;
+  const own = localLevels[key], start = own || (pub[0] && pub[0].thr) || {};
+  for (const k of LocalLevels.STEPS) $("levelsForm").elements[k].value = start[k] != null ? start[k] : "";
+  $("levelsReset").hidden = !own;
+  $("levelsReset").textContent = pub.length ? "Reset to published levels" : "Remove these levels";
+  $("levelsProblem").textContent = "";
+  $("levelsEdit").hidden = false; $("levelsConfirm").hidden = true;
+  $("levelsDialog").showModal();
+}
+function readLevelInputs() {
+  const out = {};
+  for (const k of LocalLevels.STEPS) { const v = $("levelsForm").elements[k].value.trim(); out[k] = v === "" ? null : Number(v); }
+  return out;
+}
+function saveLevels(levels) {
+  const x = itemOf(levelsKey);
+  localLevels[levelsKey] = { name: x ? x.s.name : "", ...levels };
+  storeLocalLevels();
+  $("levelsDialog").close();
+  if (areas.length) render();
+}
+$("levelsForm").onsubmit = e => {
+  e.preventDefault();
+  const levels = readLevelInputs(), problem = LocalLevels.checkLevels(levels);
+  if (problem) { $("levelsProblem").textContent = problem; return; }
+  const x = itemOf(levelsKey);
+  const pub = x ? (x.r.published || []).filter(p => p.thr) : [];
+  // Unchanged published levels need no Local levels at all.
+  if (pub.some(p => LocalLevels.STEPS.every(k => (p.thr[k] ?? null) === levels[k]))) {
+    delete localLevels[levelsKey]; storeLocalLevels(); $("levelsDialog").close(); if (areas.length) render(); return;
+  }
+  if (!pub.length) return saveLevels(levels);
+  // Changing published levels: say what changes, and ask first.
+  levelsPending = levels;
+  $("levelsWarnText").innerHTML = `${esc(x.s.name)} has published flood levels (${esc(publishedText(x))}).<br>Your levels (${esc(levelList(levels))} ft) will <b>replace them</b> for this Station's color,
+    its Coastal area's status and its place on the Board, in this browser only. It will be marked "levels changed here".
+    The published levels stay listed, and NWS advisories and warnings still use them.`;
+  $("levelsEdit").hidden = true; $("levelsConfirm").hidden = false;
+  $("levelsConfirmYes").focus();
+};
+$("levelsConfirmYes").onclick = () => { if (levelsPending) saveLevels(levelsPending); };
+$("levelsConfirmNo").onclick = () => { $("levelsEdit").hidden = false; $("levelsConfirm").hidden = true; };
+$("levelsReset").onclick = () => {
+  delete localLevels[levelsKey]; storeLocalLevels();
+  $("levelsDialog").close();
+  if (areas.length) render();
+  if ($("settingsDialog").open) renderSettings();
+};
+
+// Trend graph: the last 3 days of Readings, with what is expected next and the Thresholds in use.
+const HIST_DAYS = 3, H_MS = 3600e3;
+async function stationHistory(s) {
+  const now = Date.now(), from = now - HIST_DAYS * 24 * H_MS;
+  if (s.kind === "tide_gauge") {
+    const id = s.station_id, b = ymd(new Date(from)), e = ymd(new Date(now + 864e5));
+    const [obs, pred] = await Promise.all([
+      getJSON(`${COOPS}&station=${id}&product=water_level&range=${HIST_DAYS * 24}`),
+      getJSON(`${COOPS}&station=${id}&product=predictions&interval=6&begin_date=${b}&end_date=${e}`)]);
+    return { observed: (obs.data || []).filter(x => x.v !== "").map(x => ({ t: coopsTime(x.t).getTime(), v: parseFloat(x.v) })),
+             expected: (pred.predictions || []).map(x => ({ t: coopsTime(x.t).getTime(), v: parseFloat(x.v) }))
+                         .filter(p => p.t >= from && p.t <= now + 24 * H_MS),
+             expectedLabel: "Predicted tide" };
+  }
+  if (s.kind === "river_gage") {
+    const d = await getJSON(NWPS_GAUGE + s.nws_id + "/stageflow");
+    const pts = list => ((list && list.data) || []).filter(p => p.primary != null && p.primary > -900)
+      .map(p => ({ t: Date.parse(p.validTime), v: p.primary }));
+    return { observed: pts(d.observed).filter(p => p.t >= from), expected: pts(d.forecast).filter(p => p.t <= now + HIST_DAYS * 24 * H_MS),
+             expectedLabel: "NWS forecast" };
+  }
+  if (s.network === "CDIP") {
+    const w = (await cdipLatest()).get(s.station_id + "p1");
+    return { observed: (w && w.series) || [], expected: [], expectedLabel: "" };
+  }
+  return null; // NDBC: only the latest Reading is collected
+}
+const niceStep = span => { const raw = span / 5, p = 10 ** Math.floor(Math.log10(raw)), m = raw / p;
+  return (m < 1.5 ? 1 : m < 3 ? 2 : m < 7 ? 5 : 10) * p; };
+let trendKey = null;
+async function openTrend(key) {
+  const x = itemOf(key); if (!x) return;
+  if (map) map.closePopup();
+  trendKey = key;
+  $("trendTitle").textContent = "Trend: " + x.s.name;
+  const tr = trendOf(x.r);
+  $("trendSummary").textContent = KIND_LABEL[x.s.kind] + " · " + UNIT[x.s.kind].replace(/ \(.*\)$/, "") +
+    (tr ? " · now " + trendText(tr) : "");
+  $("trendChart").innerHTML = "<p class='muted'>Loading the last 3 days…</p>";
+  $("trendKey").innerHTML = ""; $("trendTable").hidden = true;
+  if (!$("trendDialog").open) $("trendDialog").showModal();
+  let h = null;
+  try { h = await stationHistory(x.s); } catch (e) {
+    if (trendKey === key) $("trendChart").innerHTML = `<p class="err">Could not get this Station's history: ${esc(e.message)}</p>`;
+    return;
+  }
+  if (trendKey !== key) return;
+  if (!h) { $("trendChart").innerHTML = "<p class='muted'>No history for NDBC buoys: NDBC's files cannot be read by the page, so only the latest Reading is collected.</p>"; return; }
+  if (!h.observed.length) { $("trendChart").innerHTML = "<p class='muted'>No Readings in the last 3 days.</p>"; return; }
+  drawTrend(x, h);
+}
+function drawTrend(x, h) {
+  const C = COLORS(), W = 720, Hh = 320, m = { l: 52, r: 120, t: 12, b: 34 };
+  const now = Date.now(), t0 = Math.min(h.observed[0].t, now - HIST_DAYS * 24 * H_MS);
+  const t1 = Math.max(now, ...h.expected.map(p => p.t), h.observed[h.observed.length - 1].t);
+  const vals = [...h.observed, ...h.expected].map(p => p.v);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  // Thresholds in use (not replaced). Those within reach are drawn: every one below the top of the data,
+  // and the first one above it, so the next step up is always in view.
+  const sets = (x.r.j ? x.r.j.per : []).filter(p => p.thr && !p.replaced);
+  const lines = [];
+  for (const p of sets) {
+    let above = false;
+    for (const k of LEVELS.slice(1)) {
+      const v = p.thr[k]; if (v == null) continue;
+      if (v > hi) { if (above) continue; above = true; }
+      lines.push({ k, v, src: p.key });
+    }
+  }
+  for (const l of lines) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v); }
+  const pad = Math.max((hi - lo) * .08, .5); lo -= pad; hi += pad;
+  const X = t => m.l + (t - t0) / (t1 - t0) * (W - m.l - m.r), Y = v => m.t + (hi - v) / (hi - lo) * (Hh - m.t - m.b);
+  const path = pts => pts.map((p, i) => (i && p.t - pts[i - 1].t > 3 * H_MS ? "M" : i ? "L" : "M") + X(p.t).toFixed(1) + "," + Y(p.v).toFixed(1)).join("");
+  const step = niceStep(hi - lo), yTicks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) yTicks.push(+v.toFixed(6));
+  const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: fmtTime.resolvedOptions().timeZone, weekday: "short", hour: "numeric" });
+  const xTicks = []; const span = (t1 - t0) / H_MS, every = span > 96 ? 24 : 12;
+  for (let t = Math.ceil(t0 / (every * H_MS)) * every * H_MS; t <= t1; t += every * H_MS) xTicks.push(t);
+  const lvlColor = k => C[k];
+  const svg = `<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="${esc(x.s.name)}: Readings of the last 3 days">
+    <g class="grid">${yTicks.map(v => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}"/>`).join("")}</g>
+    <g class="axis">${yTicks.map(v => `<text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v.toFixed(step < 1 ? 1 : 0)} ft</text>`).join("")}
+      ${xTicks.map(t => `<text x="${X(t)}" y="${Hh - 10}" text-anchor="middle">${esc(dayFmt.format(new Date(t)))}</text>`).join("")}</g>
+    ${lines.map(l => `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(l.v)}" y2="${Y(l.v)}" stroke="${lvlColor(l.k)}" stroke-width="2"/>
+      <line x1="${m.l}" x2="${W - m.r}" y1="${Y(l.v)}" y2="${Y(l.v)}" stroke="${C.ink}" stroke-width="1" stroke-dasharray="2 6" opacity=".5"/>
+      <text x="${W - m.r + 6}" y="${Y(l.v) + 4}" fill="${C.ink}" font-size="12">${esc(l.k)} ${l.v} · ${SOURCES[l.src].tag}</text>`).join("")}
+    <line x1="${X(now)}" x2="${X(now)}" y1="${m.t}" y2="${Hh - m.b}" stroke="${C.ink}" stroke-width="1" stroke-dasharray="4 3"/>
+    <text x="${X(now) + 4}" y="${m.t + 10}" fill="${C.ink}" font-size="12">now</text>
+    ${h.expected.length ? `<path d="${path(h.expected)}" fill="none" stroke="${C.ink}" stroke-width="2" stroke-dasharray="6 4" opacity=".45"/>` : ""}
+    <path d="${path(h.observed)}" fill="none" stroke="${C.ink}" stroke-width="2"/>
+    <g class="hover" visibility="hidden"><line y1="${m.t}" y2="${Hh - m.b}" stroke="${C.ink}" stroke-width="1"/>
+      <circle r="4" fill="${C.card}" stroke="${C.ink}" stroke-width="2"/></g>
+    <rect class="hit" x="${m.l}" y="${m.t}" width="${W - m.l - m.r}" height="${Hh - m.t - m.b}" fill="transparent"/>
+  </svg><div class="tip" hidden></div>`;
+  const box = $("trendChart");
+  box.innerHTML = svg;
+  // Crosshair: the nearest Reading (or expected value, ahead of now) under the pointer.
+  const all = [...h.observed.map(p => ({ ...p, what: "Reading" })), ...h.expected.filter(p => p.t > h.observed[h.observed.length - 1].t).map(p => ({ ...p, what: h.expectedLabel }))];
+  const el = box.querySelector("svg"), hov = el.querySelector(".hover"), tip = box.querySelector(".tip");
+  el.querySelector(".hit").addEventListener("pointermove", e => {
+    const rect = el.getBoundingClientRect(), sx = (e.clientX - rect.left) * W / rect.width;
+    const t = t0 + (sx - m.l) / (W - m.l - m.r) * (t1 - t0);
+    const p = all.reduce((a, q) => Math.abs(q.t - t) < Math.abs(a.t - t) ? q : a);
+    hov.setAttribute("visibility", "visible");
+    hov.querySelector("line").setAttribute("x1", X(p.t)); hov.querySelector("line").setAttribute("x2", X(p.t));
+    hov.querySelector("circle").setAttribute("cx", X(p.t)); hov.querySelector("circle").setAttribute("cy", Y(p.v));
+    tip.hidden = false;
+    tip.textContent = `${p.what}: ${ft(p.v)} · ${fmtDayTime.format(new Date(p.t))}`;
+    const px = X(p.t) * rect.width / W;
+    tip.style.left = Math.min(px + 10, rect.width - tip.offsetWidth - 4) + "px";
+    tip.style.top = Math.max(0, Y(p.v) * rect.height / Hh - 34) + "px";
+  });
+  el.querySelector(".hit").addEventListener("pointerleave", () => { hov.setAttribute("visibility", "hidden"); tip.hidden = true; });
+  const sw = (dash, op) => `<svg width="28" height="10"><line x1="0" x2="28" y1="5" y2="5" stroke="${C.ink}" stroke-width="2"${dash ? ' stroke-dasharray="6 4"' : ""} opacity="${op}"/></svg>`;
+  $("trendKey").innerHTML = `<span>${sw(false, 1)}Readings</span>` + (h.expected.length ? `<span>${sw(true, .45)}${esc(h.expectedLabel)}</span>` : "") +
+    (lines.length ? `<span>Colored lines: flood levels in use${sets.some(p => p.key === "local") ? " (LOCAL = set here)" : ""}</span>`
+                  : `<span>No flood levels${x.s.kind === "wave_buoy" ? " for waves" : ""}: set some with Levels</span>`);
+  // The same Readings as a table, one per hour.
+  const hourly = h.observed.filter((p, i, a) => i === a.length - 1 || Math.floor(p.t / H_MS) !== Math.floor(a[i + 1].t / H_MS)).reverse();
+  $("trendTable").hidden = false;
+  $("trendTable").querySelector("div").innerHTML = `<table><tr><th>Time</th><th>Reading</th></tr>${hourly.map(p =>
+    `<tr><td>${esc(fmtDayTime.format(new Date(p.t)))}</td><td>${esc(ft(p.v))}</td></tr>`).join("")}</table>`;
+}
+
+// Settings: Local levels in one list, reset all, save to and load from a file.
+function viewSettings() { return { layout, text: textSize, compact, silent: showSilent }; }
+function renderSettings() {
+  const keys = Object.keys(localLevels);
+  $("settingsLevels").innerHTML = keys.length ? `<table><tr><th>Station</th><th>Levels set here (ft)</th><th></th></tr>${keys.map(k => {
+    const l = localLevels[k], x = itemOf(k);
+    const pub = x && hasPublished(x.r) ? " · replaces published levels" : "";
+    return `<tr><td>${esc(l.name || k)}<br><span class="muted">${esc(k)}${esc(pub)}</span></td><td>${esc(levelList(l))}</td>
+      <td>${x ? `<button type="button" class="linkbtn" data-levels="${esc(k)}">Edit</button>` : ""}<button type="button" class="linkbtn" data-reset="${esc(k)}">Reset</button></td></tr>`;
+  }).join("")}</table>` : "<p class='muted'>None. Use <b>Levels</b> on a Station to set some.</p>";
+  $("resetAll").hidden = !keys.length;
+  $("resetAllConfirm").hidden = true; $("loadConfirm").hidden = true; $("settingsProblem").textContent = "";
+}
+$("settingsOpen").onclick = () => { renderSettings(); $("settingsDialog").showModal(); };
+$("settingsLevels").addEventListener("click", e => {
+  const b = e.target.closest("[data-reset]"); if (!b) return;
+  delete localLevels[b.dataset.reset]; storeLocalLevels(); renderSettings(); if (areas.length) render();
+});
+$("resetAll").onclick = () => {
+  const n = Object.keys(localLevels).length;
+  $("resetAllText").textContent = `${n} Station${n === 1 ? "" : "s"} will go back to published levels (or none, where none are published). Save them to a file first to keep a copy.`;
+  $("resetAllConfirm").hidden = false;
+};
+$("resetAllNo").onclick = () => { $("resetAllConfirm").hidden = true; };
+$("resetAllYes").onclick = () => { localLevels = {}; storeLocalLevels(); renderSettings(); if (areas.length) render(); };
+$("saveSettings").onclick = () => {
+  download(`coastal-watch-settings-${new Date().toISOString().slice(0, 10)}.json`, "application/json",
+           LocalLevels.settingsFile({ levels: localLevels, view: viewSettings() }));
+};
+let loading = null;
+$("loadSettingsBtn").onclick = () => $("loadSettings").click();
+$("loadSettings").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = "";
+  if (!f) return;
+  $("loadConfirm").hidden = true; $("settingsProblem").textContent = "";
+  try { loading = LocalLevels.readSettingsFile(await f.text()); }
+  catch (err) { loading = null; $("settingsProblem").textContent = err.message; return; }
+  const n = Object.keys(loading.levels).length, cur = Object.keys(localLevels).length;
+  $("loadText").textContent = `"${f.name}" has levels for ${n} Station${n === 1 ? "" : "s"}` +
+    (Object.keys(loading.view).length ? " and view choices" : "") + `. Loading replaces the ${cur} level${cur === 1 ? "" : "s"} set here now.`;
+  $("loadConfirm").hidden = false;
+};
+$("loadNo").onclick = () => { loading = null; $("loadConfirm").hidden = true; };
+$("loadYes").onclick = () => {
+  if (!loading) return;
+  localLevels = loading.levels; storeLocalLevels();
+  const v = loading.view; loading = null;
+  if (v.text) setText(v.text, true);
+  if (v.compact != null) { compact = v.compact; store("cw-compact", compact ? "1" : "0"); syncControls(); }
+  if (v.silent != null) { showSilent = v.silent; store("cw-silent", showSilent ? "1" : "0"); }
+  if (v.layout) setLayout(v.layout, true);
+  renderSettings();
+  if (areas.length) render();
+};
+
 // Station lists, by network, for the "could not be loaded" message
 const MISSING = { coops: "NOAA tide gauges (CO-OPS)", nwps: "NWS river gauges", cdip: "CDIP wave buoys", ndbc: "NDBC wave buoys" };
 const BIG_AREA = 150; // above this many Stations, suggest a smaller area (the page still shows them all)
@@ -1035,6 +1487,7 @@ async function refresh() {
     }
     const stations = def.stations;
     const readings = new Map(await Promise.all(stations.map(async s => [s, await readStation(s)])));
+    await riverTrends(readings);
     areas = def.coastalAreas.map(a => ({ name: a.name, order: a.order, items: [
       ...a.own.map(s => ({ s, r: readings.get(s), nearby: false })),
       ...a.nearby.map(s => ({ s, r: readings.get(s), nearby: true })),
@@ -1165,6 +1618,7 @@ document.getElementById("silentToggle").onclick = () => {
   if (areas.length) render();
 };
 document.getElementById("refresh").onclick = refresh;
+loadLocalLevels();
 compact = recall("cw-compact") === "1";
 showSilent = recall("cw-silent") === "1";
 legend();

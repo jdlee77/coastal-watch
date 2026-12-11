@@ -888,3 +888,226 @@ test.describe("Most urgent first; Silent Stations hidden", () => {
     await expect(page.locator("#banner")).not.toContainText("could not be read");
   });
 });
+
+// ---- Local levels, Trends and the Trend graph ------------------------------
+// Extra answers for requests the saved responses do not cover (Trend history), added after the fixtures.
+async function openWith(page, hash, routes, opts = {}) {
+  await useFixtures(page, opts);
+  for (const [match, body] of routes) await page.route(match, r => r.fulfill({ json: typeof body === "function" ? body(r.request().url()) : body }));
+  await page.goto("/" + hash);
+  await expect(page.locator("#updated")).toContainText("Refreshed");
+}
+const card = (page, key) => page.locator("#card-" + key.replace(/[^A-Za-z0-9]/g, "-"));
+// A tide gauge's last hours: [minutes ago, ft MLLW], oldest first.
+const tideSeries = (station, pts) => (key, j) => {
+  if (key === `coops-water_level-${station}.json`) j.data = pts.map(([m, v]) => ({ t: coopsStamp(minutesAgo(m)), v: String(v), s: "0", f: "0,0,0,0", q: "p" }));
+  return j;
+};
+const usgs = (site, pts) => ({ type: "FeatureCollection", features: pts.map(([m, v]) => ({ type: "Feature",
+  properties: { monitoring_location_id: "USGS-" + site, time: minutesAgo(m).toISOString(), value: String(v) } })) });
+const levelsInput = (page, step) => page.locator(`#levelsForm input[name="${step}"]`);
+
+test.describe("Local levels", () => {
+  test("a Station with no published levels can be given some; they color it and are marked LOCAL", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board");
+    const buoy = card(page, "NDBC:46050"); // Stonewall Bank, 18.4 ft waves
+    await expect(buoy.locator(".val .chip")).toHaveText(/no threshold/i);
+    await buoy.getByRole("button", { name: "Levels" }).click();
+    await expect(page.locator("#levelsDialog")).toBeVisible();
+    await expect(page.locator("#levelsPublished")).toContainText("No flood levels are published");
+    await levelsInput(page, "minor").fill("15");
+    await levelsInput(page, "moderate").fill("20");
+    await page.locator("#levelsSave").click();
+    await expect(page.locator("#levelsDialog")).toBeHidden(); // nothing published, so nothing to confirm
+    await expect(buoy.locator(".val .chip")).toHaveText(/minor · LOCAL/i);
+    await expect(buoy).toContainText("levels set here");
+    await expect(buoy.locator(".sub").first()).toContainText("levels set here: minor 15 · moderate 20 ft");
+    await expect(page.locator("#localLevels")).toContainText("1 Station uses levels set here in this browser: Stonewall Bank");
+    await page.reload(); // kept in this browser
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(buoy.locator(".val .chip")).toHaveText(/minor · LOCAL/i);
+    await page.getByRole("button", { name: "Map", exact: true }).click();
+    await expect(marker(page, "NDBC:46050")).toHaveAttribute("data-state", "minor");
+    await expect(marker(page, "NDBC:46050")).toHaveAttribute("aria-label", /levels set here/);
+  });
+
+  test("levels must rise from action to major, and at least one is needed", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board");
+    await card(page, "NDBC:46050").getByRole("button", { name: "Levels" }).click();
+    await page.locator("#levelsSave").click();
+    await expect(page.locator("#levelsProblem")).toHaveText("Enter at least one level.");
+    await levelsInput(page, "minor").fill("20");
+    await levelsInput(page, "moderate").fill("15");
+    await page.locator("#levelsSave").click();
+    await expect(page.locator("#levelsProblem")).toHaveText("The moderate level must be higher than the minor level.");
+    await expect(page.locator("#levelsDialog")).toBeVisible();
+    await expect(page.locator("#localNote")).toBeEmpty();
+  });
+
+  test("changing published levels warns and asks first; the published levels stay listed; reset brings them back", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board"); // Garibaldi: NWS action 10.3 ft MLLW; Reading 11.4 ft
+    const gar = card(page, "CO-OPS:9437540");
+    await expect(gar.locator(".val .chip")).toHaveText(/action/i);
+    await gar.getByRole("button", { name: "Levels" }).click();
+    await expect(page.locator("#levelsPublished")).toContainText("action 10.3 ft");
+    await expect(levelsInput(page, "action")).toHaveValue("10.3"); // starts from the published levels
+    await levelsInput(page, "action").fill("12");
+    await page.locator("#levelsSave").click();
+    const warn = page.locator("#levelsConfirm");
+    await expect(warn).toBeVisible();
+    await expect(warn).toContainText("This changes published flood levels");
+    await expect(warn).toContainText(/has published flood levels \(NWS Portland: action 10\.3 ft\)\..*replace them/s);
+    await page.getByRole("button", { name: "Go back" }).click();
+    await expect(page.locator("#levelsEdit")).toBeVisible();
+    await page.locator("#levelsDialog").getByRole("button", { name: "Cancel" }).click();
+    await expect(gar.locator(".val .chip")).toHaveText(/^action$/i); // nothing changed
+    await gar.getByRole("button", { name: "Levels" }).click();
+    await levelsInput(page, "action").fill("12");
+    await page.locator("#levelsSave").click();
+    await page.getByRole("button", { name: "Yes, use my levels" }).click();
+    await expect(gar.locator(".val .chip")).toHaveText(/below flood · LOCAL/i);
+    await expect(gar).toContainText("levels changed here");
+    await expect(gar).toContainText("action 10.3 ft · not used: replaced by levels set here");
+    await expect(page.locator("#localLevels")).toContainText("1 of them in place of published levels");
+    await gar.getByRole("button", { name: "Levels" }).click();
+    await page.getByRole("button", { name: "Reset to published levels" }).click();
+    await expect(gar.locator(".val .chip")).toHaveText(/^action$/i);
+    await expect(gar).not.toContainText("levels changed here");
+    await expect(page.locator("#localNote")).toBeEmpty();
+  });
+
+  test("settings save to a file and load back; reset all asks first; a wrong file is refused", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await page.addInitScript(() => localStorage.setItem("cw-levels", JSON.stringify({ "NDBC:46050": { name: "Stonewall Bank", minor: 15, action: null, moderate: null, major: null } })));
+    await open(page, "#board");
+    await page.locator("#settingsOpen").click();
+    await expect(page.locator("#settingsLevels")).toContainText("Stonewall Bank");
+    await expect(page.locator("#settingsLevels")).toContainText("minor 15");
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#saveSettings").click()]);
+    expect(dl.suggestedFilename()).toMatch(/^coastal-watch-settings-\d{4}-\d\d-\d\d\.json$/);
+    const saved = require("fs").readFileSync(await dl.path(), "utf8");
+    expect(JSON.parse(saved).levels["NDBC:46050"].minor).toBe(15);
+    expect(JSON.parse(saved).view.layout).toBe("board");
+    await page.locator("#resetAll").click();
+    await expect(page.locator("#resetAllConfirm")).toContainText("1 Station will go back to published levels");
+    await page.getByRole("button", { name: "Yes, remove them" }).click();
+    await expect(page.locator("#settingsLevels")).toContainText("None");
+    await expect(card(page, "NDBC:46050").locator(".val .chip")).toHaveText(/no threshold/i);
+    await page.locator("#loadSettings").setInputFiles({ name: "not-settings.json", mimeType: "application/json", buffer: Buffer.from('{"type":"FeatureCollection"}') });
+    await expect(page.locator("#settingsProblem")).toHaveText("This is not a Coastal Watch settings file.");
+    await page.locator("#loadSettings").setInputFiles({ name: "mine.json", mimeType: "application/json", buffer: Buffer.from(saved.replace('"text": "normal"', '"text": "l"')) });
+    await expect(page.locator("#loadConfirm")).toContainText('"mine.json" has levels for 1 Station and view choices. Loading replaces the 0 levels set here now.');
+    await page.getByRole("button", { name: "Load them" }).click();
+    await expect(page.locator("#settingsLevels")).toContainText("Stonewall Bank");
+    await page.locator("#settingsDialog").getByRole("button", { name: "Close" }).click();
+    await expect(card(page, "NDBC:46050").locator(".val .chip")).toHaveText(/minor · LOCAL/i);
+    await expect(page.locator("#textsize")).toHaveValue("l");
+  });
+});
+
+test.describe("Trends", () => {
+  test("a tide gauge rising over the last hour shows a triangle up on the Map and 'rising' on the Board", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board", { edit: tideSeries("9437540", [[68, 10.5], [38, 11.0], [8, 11.3]]) });
+    await expect(card(page, "CO-OPS:9437540").locator(".trend")).toHaveText("▲ rising 0.8 ft in 1 h");
+    await page.getByRole("button", { name: "Map", exact: true }).click();
+    const m = marker(page, "CO-OPS:9437540");
+    await expect(m).toHaveAttribute("data-trend-dir", "up");
+    await expect(m.locator(".trend-mark polygon")).toHaveCount(1);
+    await expect(m).toHaveAttribute("aria-label", /rising 0\.8 ft in 1 h/);
+    await expect(page.locator("#maplegend")).toContainText("rising (red triangle up)");
+  });
+
+  test("river Trends come from USGS's record: falling and steady", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const both = { type: "FeatureCollection", features: [...usgs("14301500", [[60, 5.0], [30, 4.6], [0, 4.33]]).features,
+                                                         ...usgs("14306500", [[60, 8.0], [0, 8.05]]).features] };
+    await openWith(page, "#map", [[/api\.waterdata\.usgs\.gov/, both]]);
+    await expect(marker(page, "USGS:14301500")).toHaveAttribute("data-trend-dir", "down");
+    await expect(marker(page, "USGS:14301500").locator(".trend-mark polygon")).toHaveCount(1);
+    const alsea = marker(page, "USGS:14306500");
+    if (await alsea.count()) { // Alsea River, when it has a Reading
+      await expect(alsea).toHaveAttribute("data-trend-dir", "steady");
+      await expect(alsea.locator(".trend-mark rect")).toHaveCount(1);
+    }
+  });
+
+  test("no Trend without a Reading an hour back, and none for a Silent Station", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map", { edit: tideSeries("9431647", [[26 * 60, 5], [25 * 60, 6]]) }); // over 24 h old
+    await expect(marker(page, "CO-OPS:9437540")).toHaveAttribute("data-trend-dir", ""); // one Reading only
+    await expect(marker(page, "CO-OPS:9437540").locator(".trend-mark")).toHaveCount(0);
+    await page.locator("#silentToggle").click();
+    await expect(marker(page, "CO-OPS:9431647")).toHaveAttribute("data-trend-dir", "");
+  });
+
+  test("CDIP buoys take their Trend from CDIP's 3-day file", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await expect(marker(page, "CDIP:162")).toHaveAttribute("data-trend-dir", /^(up|down|steady)$/);
+  });
+});
+
+test.describe("Trend graph", () => {
+  const H = 60;
+  // Garibaldi's last 3 days, rising to the latest Reading, and the predicted tide.
+  const garibaldiHist = { data: Array.from({ length: 72 }, (_, i) => ({ t: coopsStamp(minutesAgo((71 - i) * H + 8)), v: String(6 + i * 0.075) })) };
+  const garibaldiPred = { predictions: Array.from({ length: 96 }, (_, i) => ({ t: coopsStamp(minutesAgo((71 - i) * H)), v: String(6 + i * 0.07) })) };
+
+  test("a tide gauge's graph shows 3 days of Readings, the predicted tide and the flood levels in use", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await openWith(page, "#board", [[/product=water_level&range=72/, garibaldiHist], [/product=predictions&interval=6&begin_date/, u => /end_date=/.test(u) && garibaldiPred]]);
+    await card(page, "CO-OPS:9437540").getByRole("button", { name: "Trend graph" }).click();
+    const d = page.locator("#trendDialog");
+    await expect(d).toBeVisible();
+    await expect(d.locator("#trendTitle")).toHaveText("Trend: Garibaldi");
+    await expect(d.locator("#trendChart svg path")).toHaveCount(2); // Readings and predicted tide
+    await expect(d.locator("#trendChart svg")).toContainText("action 10.3 · NWS");
+    await expect(d.locator("#trendKey")).toContainText("Predicted tide");
+    await d.locator("#trendTable summary").click();
+    await expect(d.locator("#trendTable tr")).toHaveCount(73); // a header and one Reading per hour
+    const box = await d.locator("#trendChart .hit").boundingBox();
+    await page.mouse.move(box.x + box.width * .5, box.y + box.height / 2);
+    await expect(d.locator(".tip")).toContainText(/^Reading: \d+\.\d ft · /);
+  });
+
+  test("Local levels appear on the graph marked LOCAL, in place of the published ones", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await page.addInitScript(() => localStorage.setItem("cw-levels", JSON.stringify({ "CO-OPS:9437540": { name: "Garibaldi", action: 12, minor: 13, moderate: null, major: null } })));
+    await openWith(page, "#board", [[/product=water_level&range=72/, garibaldiHist], [/product=predictions&interval=6&begin_date/, garibaldiPred]]);
+    await card(page, "CO-OPS:9437540").getByRole("button", { name: "Trend graph" }).click();
+    const svg = page.locator("#trendChart svg");
+    await expect(svg).toContainText("action 12 · LOCAL");
+    await expect(svg).not.toContainText("NWS");
+  });
+
+  test("a river gauge's graph shows NWS's record and forecast", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const pts = (from, n, v0, dv) => Array.from({ length: n }, (_, i) => ({ validTime: minutesAgo(from - i * H).toISOString(), primary: v0 + i * dv }));
+    await openWith(page, "#board", [[/gauges\/TLMO3\/stageflow$/, { observed: { data: pts(72 * H, 72, 3, .02) }, forecast: { data: pts(0, 48, 4.4, .1) } }]]);
+    await card(page, "USGS:14301500").getByRole("button", { name: "Trend graph" }).click();
+    await expect(page.locator("#trendChart svg path")).toHaveCount(2);
+    await expect(page.locator("#trendKey")).toContainText("NWS forecast");
+    await expect(page.locator("#trendChart svg")).toContainText("action 10.5 · NWS"); // the next step above the data
+    await expect(page.locator("#trendChart svg")).not.toContainText("moderate"); // further steps are left out
+  });
+
+  test("an NDBC buoy has no graph, and says why", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board");
+    await card(page, "NDBC:46050").getByRole("button", { name: "Trend graph" }).click();
+    await expect(page.locator("#trendChart")).toContainText("No history for NDBC buoys");
+  });
+
+  test("Trend graph and Levels open from a Map marker's popup", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await marker(page, "NDBC:46050").click();
+    await page.locator(".leaflet-popup").getByRole("button", { name: "Levels" }).click();
+    await expect(page.locator("#levelsDialog")).toBeVisible();
+    await expect(page.locator("#levelsTitle")).toHaveText("Flood levels: Stonewall Bank");
+  });
+});

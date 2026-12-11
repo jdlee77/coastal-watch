@@ -21,7 +21,16 @@ It is **not an official warning product**. For tsunami, follow the [National Tsu
 - **Flood levels** follow the NWS steps: action (yellow), minor (orange), moderate (red), major (purple). Green is below flood; an outlined grey tag means the Station has no published flood level.
 - **NWS and NOAA levels** are shown side by side on tide gauges. NWS levels come from the local forecast office; NOAA levels come from one national formula. When the two disagree, the Station is marked **sources differ** and shows the higher one. The "Flood level sources" panel on the Board explains both and names the NWS offices for the area.
 - **Data age** is on every Reading. **Stale** means late by more than twice the usual reporting interval (a dashed outline on the Map). **Offline** means over 24 hours old.
+- **Trends**: a small mark beside each Map marker shows whether its Readings are rising (red triangle up), falling (blue triangle down) or steady (grey bar), and the Board says by how much ("▲ rising 0.8 ft in 1 h"). Tide and river gauges look back 1 hour; wave buoys 3 hours. A tide gauge's Trend mostly follows the tide. NDBC buoys have no Trend.
 - **Silent Stations** (no Reading in the last 24 hours) are hidden, so they don't clutter the view. The **Silent (N)** button in the header shows how many are hidden, and shows them when pressed. An area whose Stations are all silent keeps its card and says "no current data", because a blind spot is not the same as calm water.
+
+### Trend graphs
+**Trend graph** on any Station (on the Board, or in a Map marker's popup) shows its last 3 days of Readings, with the predicted tide or the NWS river forecast ahead and the flood levels in use. Point at the line to read a value; **Readings as a table** lists one per hour.
+
+### Setting your own flood levels
+**Levels** on any Station sets **Local levels** (action, minor, moderate, major, in feet on the Station's own scale). Use it for Stations with no published levels, such as wave buoys. You can also change a Station's published levels: Coastal Watch warns you and asks you to confirm, and keeps the published levels listed as "not used". Wherever Local levels are used they are marked **LOCAL**, and a banner names the Stations. **Reset to published levels** undoes them.
+
+Local levels are kept in your browser only; other screens do not change. **Settings** in the header lists them, resets them all, and saves them (with your Layout, text size, Compact and Silent choices) to a file you can load on another screen, such as the video wall.
 
 ### Saving a view in a link
 Everything about the view lives in the address, so a bookmark or a video-wall screen always reopens the same thing:
@@ -56,12 +65,14 @@ For any other area, **Download these Stations** in the Board's footer saves the 
 | Water level, Surge, next high tide | Tide gauges (CO-OPS) | NOAA | Directly from the browser |
 | River stage, flood levels, forecast crests | River gauges | NWS (National Water Prediction Service); most measured by USGS | Directly from the browser |
 | Nearshore and offshore waves | Waverider buoys (CDIP) | Scripps | Directly from the browser |
+| River Trends | River gauges measured by USGS | USGS | Directly from the browser |
 | Offshore waves | Moored buoys (NDBC) | NOAA | Collected about every 10 minutes by a scheduled job, because NDBC does not let web pages read its files directly |
 
 **Surge** is how far the measured water level is above or below the predicted tide at that moment.
 
 ## What it does not cover
-- **Wave flood levels:** waves have no published flood levels yet, so buoys show heights without a color.
+- **Wave flood levels:** waves have no published flood levels, so buoys show heights without a color unless you set Local levels.
+- **NDBC Trends and graphs:** only the latest NDBC Reading is collected.
 - **Great Lakes, and tide gauges with no tidal datum:** they have no tide prediction or MLLW reading, so they are left out, with a note saying how many. River gauges and buoys there still show.
 - **River gauges that only USGS tracks:** they have no published flood levels, so they are not shown.
 - **Small Oregon estuaries** (Nehalem, Siletz, Coquille) have no live water-level gauge, only tide predictions.
@@ -71,14 +82,14 @@ For any other area, **Download these Stations** in the Board's footer saves the 
 
 For whoever maintains it:
 
-- **One page, no server.** [`index.html`](index.html) is the page; [`feeds.html`](feeds.html) is the data page. [`coastal-areas.js`](coastal-areas.js) groups an area's Stations into Coastal areas (the 40-mile and 100-mile rules, coast order, or an Area definition's own grouping) and is loaded by the page. The only library is [Leaflet](https://leafletjs.com/) for the Map, stored in `vendor/`.
+- **One page, no server.** [`index.html`](index.html) is the page; [`feeds.html`](feeds.html) is the data page. [`coastal-areas.js`](coastal-areas.js) groups an area's Stations into Coastal areas (the 40-mile and 100-mile rules, coast order, or an Area definition's own grouping); [`trend.js`](trend.js) holds the Trend rules; [`local-levels.js`](local-levels.js) checks Local levels and reads and writes the settings file. The page loads all three. The only library is [Leaflet](https://leafletjs.com/) for the Map, stored in `vendor/`.
 - **Publishing.** [`.github/workflows/publish.yml`](.github/workflows/publish.yml) publishes the site to GitHub Pages on every change to `main`, and on a schedule about every 10 minutes to refresh buoy data ([ADR 0002](docs/adr/0002-github-pages-with-scheduled-buoy-collection.md)). Each run:
   - collects NDBC wave data with [`scripts/fetch_waves.py`](scripts/fetch_waves.py), keeping each buoy's last wave Reading between its wave reports;
   - builds the Oregon Station layer with [`scripts/build_station_layer.py`](scripts/build_station_layer.py).
 
   GitHub sometimes delays or skips scheduled runs. When that happens, buoy Readings turn Stale and then Offline on the page instead of passing old data off as current.
 - **Tests.** GitHub runs them on every change. Locally, `npm test` runs:
-  - fast tests of the Coastal area grouping rules ([`tests/coastal-areas.unit.js`](tests/coastal-areas.unit.js)), with made-up Stations and no browser;
+  - fast tests of the Coastal area grouping rules, the Trend rules and the settings file (`tests/*.unit.js`), with made-up data and no browser;
   - then opens the page in a headless browser and checks what a watch officer would see: the Layouts, the Map, the links between them, the flood-level rules, data age, finding Stations for other coasts, and the data page. Every outside request is answered from saved real responses in [`tests/fixtures/`](tests/fixtures/), with the clock frozen at the moment they were recorded, so results never depend on live conditions. To record new ones, see [`tests/record-fixtures.js`](tests/record-fixtures.js).
   - `python3 -m unittest discover -s tests -p "test_*.py"` checks the two Python scripts.
 

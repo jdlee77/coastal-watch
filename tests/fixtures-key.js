@@ -2,13 +2,19 @@
 const path = require("path");
 const DIR = path.join(__dirname, "fixtures");
 
+const dashed = d => d ? `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}` : NaN;
+
 // One file name per outside request the page makes.
 function fixtureKey(url) {
   const u = new URL(url);
   const q = u.searchParams;
   if (u.hostname === "api.tidesandcurrents.noaa.gov" && u.pathname.endsWith("/datagetter")) {
     const interval = q.get("interval") ? "-" + q.get("interval") : "";
-    return `coops-${q.get("product")}${interval}-${q.get("station")}.json`;
+    // The Trend graph asks for 3 days; the Board for the last hours or about a day.
+    const days = q.get("range") ? +q.get("range") / 24
+      : (Date.parse(dashed(q.get("end_date"))) - Date.parse(dashed(q.get("begin_date")))) / 864e5;
+    const hist = days > 2 ? "-hist" : "";
+    return `coops-${q.get("product")}${interval}${hist}-${q.get("station")}.json`;
   }
   let m;
   if (u.pathname.endsWith("/mdapi/prod/webapi/stations.json")) return `mdapi-stations-${q.get("type")}.json`;
@@ -16,6 +22,9 @@ function fixtureKey(url) {
   // The NWS gauge search by rectangle: one file per rectangle.
   if (u.pathname.endsWith("/nwps/v1/gauges")) return `nwps-gauges-${["xmin", "ymin", "xmax", "ymax"].map(k => q.get("bbox." + k)).join("_")}.json`;
   if ((m = u.pathname.match(/\/nwps\/v1\/gauges\/(\w+)\/stageflow\/forecast$/))) return `nwps-${m[1]}-forecast.json`;
+  if ((m = u.pathname.match(/\/nwps\/v1\/gauges\/(\w+)\/stageflow$/))) return `nwps-${m[1]}-stageflow.json`;
+  // USGS's record of the last hours for the area's river gauges, in one request.
+  if (u.hostname === "api.waterdata.usgs.gov") return "usgs-continuous.json";
   if ((m = u.pathname.match(/\/nwps\/v1\/gauges\/(\w+)$/))) return `nwps-${m[1]}.json`;
   if (u.pathname.endsWith("/data/waves.json")) return "waves.json";
   // CDIP's data server answers in text and XML; these fixtures are kept as text.
