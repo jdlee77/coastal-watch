@@ -2,7 +2,7 @@
 // Every outside request is answered from tests/fixtures (recorded 25 Nov 2026, 12:26 PT,
 // during king-tide flooding), and the page clock is frozen at that moment.
 const { test, expect } = require("@playwright/test");
-const { useFixtures, minutesAgo, coopsStamp } = require("./fixtures");
+const { useFixtures, minutesAgo, coopsStamp, read } = require("./fixtures");
 
 const WALL = { width: 1920, height: 1080 };
 const DESK = { width: 1400, height: 1000 };
@@ -1018,14 +1018,14 @@ test.describe("Trends", () => {
     await expect(m).toHaveAttribute("data-trend-dir", "up");
     await expect(m.locator(".trend-mark polygon")).toHaveCount(1);
     await expect(m).toHaveAttribute("aria-label", /rising 0\.8 ft in 1 h/);
-    await expect(page.locator("#maplegend")).toContainText("rising (red triangle up)");
+    await expect(page.locator("#maplegend")).toContainText("rising (orange triangle up)");
   });
 
   test("river Trends come from USGS's record: falling and steady", async ({ page }) => {
     await page.setViewportSize(DESK);
     const both = { type: "FeatureCollection", features: [...usgs("14301500", [[60, 5.0], [30, 4.6], [0, 4.33]]).features,
                                                          ...usgs("14306500", [[60, 8.0], [0, 8.05]]).features] };
-    await openWith(page, "#map", [[/api\.waterdata\.usgs\.gov/, both]]);
+    await openWith(page, "#map", [[/waterdata\.usgs\.gov.*continuous/, both]]);
     await expect(marker(page, "USGS:14301500")).toHaveAttribute("data-trend-dir", "down");
     await expect(marker(page, "USGS:14301500").locator(".trend-mark polygon")).toHaveCount(1);
     const alsea = marker(page, "USGS:14306500");
@@ -1149,5 +1149,155 @@ test.describe("Header over the Map", () => {
     }
     const bg = await page.locator("header").evaluate(h => getComputedStyle(h).backgroundColor);
     expect(bg).not.toMatch(/rgba\(.*, 0\)|transparent/);
+  });
+});
+
+test.describe("Rapid rise", () => {
+  const wilsonRising = (stage, from, to) => [[/waterdata\.usgs\.gov.*continuous/, usgs("14301500", [[60, from], [30, (from + to) / 2], [0, to]])]];
+  // Wilson River's lowest flood level is 10.5 ft (action); the mark is for a rise at or within 3 ft of it.
+
+  test("a river rising 0.8 ft in an hour near its flood level gets the large dark-red mark and 'rising fast'", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await openWith(page, "#map", wilsonRising(8, 7.2, 8), { edit: riverAt("TLMO3", 8) });
+    const m = marker(page, "USGS:14301500");
+    await expect(m).toHaveAttribute("data-rapid", "true");
+    await expect(m.locator(".trend-mark.rapid polygon")).toHaveCount(1);
+    await expect(m).toHaveAttribute("aria-label", /rising fast 0\.8 ft in 1 h/);
+    await expect(marker(page, "CO-OPS:9437540")).toHaveAttribute("data-rapid", "false");
+    await page.getByRole("button", { name: "Board", exact: true }).click();
+    const t = card(page, "USGS:14301500").locator(".trend");
+    await expect(t).toHaveText("▲ rising fast 0.8 ft in 1 h");
+    await expect(t).toHaveClass(/rapid/);
+  });
+
+  test("the same rise far below the flood level is only a Trend", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await openWith(page, "#map", wilsonRising(4.3, 3.5, 4.3)); // 4.3 ft against 10.5 ft: more than 3 ft below
+    const m = marker(page, "USGS:14301500");
+    await expect(m).toHaveAttribute("data-trend-dir", "up");
+    await expect(m).toHaveAttribute("data-rapid", "false");
+    await expect(m.locator(".trend-mark.rapid")).toHaveCount(0);
+  });
+
+  test("a river USGS lists as a tidal stream needs 1.5 ft in an hour", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const rise = d => [[/waterdata\.usgs\.gov.*continuous/, usgs("14327055", [[60, 10], [0, 10 + d]])]];
+    await openWith(page, "#map", rise(0.8), { edit: riverAt("COQO3", 100) });
+    await expect(marker(page, "USGS:14327055")).toHaveAttribute("data-trend-dir", "up");
+    await expect(marker(page, "USGS:14327055")).toHaveAttribute("data-rapid", "false"); // Coquille: a tidal stream
+    await page.unroute(/waterdata\.usgs\.gov.*continuous/);
+    await page.route(/waterdata\.usgs\.gov.*continuous/, r => r.fulfill({ json: usgs("14327055", [[60, 10], [0, 11.6]]) }));
+    await page.locator("#refresh").click();
+    await expect(marker(page, "USGS:14327055")).toHaveAttribute("data-rapid", "true");
+  });
+
+  test("a tide gauge's rapid rise is its Surge rising, not the tide", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    // Garibaldi: predicted tide at the two moments, then Readings that put the water 0.5 ft further above it (or not).
+    const preds = read("coops-predictions-6-9437540.json").predictions;
+    const pred = m => parseFloat(preds.find(p => p.t === coopsStamp(minutesAgo(m))).v);
+    const series = (surgeThen, surgeNow) => tideSeries("9437540", [[68, pred(68) + surgeThen], [8, pred(8) + surgeNow]]);
+    await open(page, "#map", { edit: series(1.0, 1.5) });
+    const m = marker(page, "CO-OPS:9437540");
+    await expect(m).toHaveAttribute("data-rapid", "true");
+    await expect(m).toHaveAttribute("aria-label", /surge rising fast 0\.5 ft in 1 h/);
+    await page.goto("/#map");
+    await useFixtures(page, { edit: series(1.0, 1.1) }); // the water moves as much, but the Surge hardly changes: just the tide
+    await page.reload();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(marker(page, "CO-OPS:9437540")).toHaveAttribute("data-rapid", "false");
+    await expect(marker(page, "CO-OPS:9437540")).toHaveAttribute("data-trend-dir", /^(up|down|steady)$/);
+  });
+
+  test("the Map key explains the large mark", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await expect(page.locator("#maplegend")).toContainText("rising fast: river up 0.5 ft in an hour, or tide gauge Surge up 0.4 ft");
+  });
+});
+
+test.describe("Stations of concern", () => {
+  const crest = v => (key, j) => { if (key === "nwps-TLMO3-forecast.json") j.data.forEach(p => { p.primary = v; }); return j; };
+
+  test("a Station at its minor flood level or higher blinks on the Map and is listed in the banner", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map", { edit: riverAt("TLMO3", 20) }); // Wilson River above major (19 ft)
+    const m = marker(page, "USGS:14301500");
+    await expect(m).toHaveAttribute("data-concern", "flooding");
+    const halo = m.locator(".halo");
+    await expect(halo).toHaveCount(1);
+    await expect(halo).not.toHaveClass(/still/);
+    expect(await halo.evaluate(h => getComputedStyle(h).animationName)).toBe("blink");
+    await expect(m).toHaveAttribute("aria-label", /at flood level/);
+    const banner = page.locator("#concern");
+    await expect(banner.locator("summary")).toContainText("Stations of concern:");
+    await expect(banner.locator("summary")).toContainText("at flood level");
+    await banner.locator("summary").click();
+    await expect(banner.locator("li", { hasText: "Wilson River near Tillamook" })).toContainText("major");
+    await expect(page.locator("#maplegend")).toContainText("blinking ring: at or above its minor flood level");
+  });
+
+  test("a Station below minor flood level does not blink, even at its action level", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map"); // Garibaldi: action level only
+    await expect(marker(page, "CO-OPS:9437540")).toHaveAttribute("data-state", "action");
+    await expect(marker(page, "CO-OPS:9437540")).toHaveAttribute("data-concern", "");
+    await expect(marker(page, "CO-OPS:9437540").locator(".halo")).toHaveCount(0);
+  });
+
+  test("a Station forecast to reach minor flood level is listed as 'may flood' but does not blink", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board", { edit: crest(13) }); // Wilson River at 4.3 ft, crest 13 ft against minor 12 ft
+    const banner = page.locator("#concern");
+    await expect(banner.locator("summary")).toContainText("1 may flood");
+    await banner.locator("summary").click();
+    await expect(banner.locator("li", { hasText: "Wilson River near Tillamook" })).toContainText("Forecast crest (NWS) 13.0 ft");
+    await page.getByRole("button", { name: "Map", exact: true }).click();
+    await expect(marker(page, "USGS:14301500")).toHaveAttribute("data-concern", "possible");
+    await expect(marker(page, "USGS:14301500").locator(".halo")).toHaveCount(0);
+  });
+
+  test("the king-tide recording lists its tide gauges at flood level, worst first", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board");
+    await page.locator("#concern summary").click();
+    const names = await page.locator("#concern li b").allTextContents();
+    expect(names).toContain("Astoria (Tongue Point)");
+    expect(names).not.toContain("Garibaldi"); // action level only
+    const levels = await page.locator("#concern li .chip:not(.stale)").allTextContents();
+    const order = ["minor", "moderate", "major"];
+    const ranks = levels.map(l => order.findIndex(o => l.toLowerCase().includes(o)));
+    expect(ranks).toEqual([...ranks].sort((p, q) => q - p));
+  });
+
+  test("a Stale Station at flood level keeps a still, dashed ring; an Offline one is not listed", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map", { edit: all(riverAt("TLMO3", 20), riverAge("TLMO3", 300)) });
+    const halo = marker(page, "USGS:14301500").locator(".halo");
+    await expect(halo).toHaveClass(/still/);
+    expect(await halo.evaluate(h => getComputedStyle(h).animationName)).toBe("none");
+    await page.goto("/#map");
+    await useFixtures(page, { edit: all(riverAt("TLMO3", 20), riverAge("TLMO3", 25 * 60)) });
+    await page.reload();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator("#concern")).not.toContainText("Wilson River near Tillamook");
+  });
+
+  test("the banner's buttons point to the Station on the Map and the Board", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board", { edit: riverAt("TLMO3", 20) });
+    await page.locator("#concern summary").click();
+    await page.locator("#concern li", { hasText: "Wilson River near Tillamook" }).getByRole("button", { name: "Show on map" }).click();
+    expect(await layoutOf(page)).toBe("map");
+    await expect(page.locator(".leaflet-popup")).toContainText("Wilson River near Tillamook");
+  });
+
+  test("with reduced motion the ring is shown without blinking", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await open(page, "#map", { edit: riverAt("TLMO3", 20) });
+    const halo = marker(page, "USGS:14301500").locator(".halo");
+    await expect(halo).toHaveCount(1);
+    expect(await halo.evaluate(h => getComputedStyle(h).animationName)).toBe("none");
   });
 });

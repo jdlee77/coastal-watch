@@ -9,16 +9,21 @@ Three safeguards keep Local levels from passing as official:
 
 **Trends** (rising, falling, steady) and the **Trend graph** use each feed's own recent record: CO-OPS for tide gauges (the last 3 hours at each refresh, 3 days for the graph), USGS's continuous record for USGS-measured river gauges (one request per refresh for all of them), CDIP's 3-day file for CDIP buoys, and NWS's month-long gauge record only when a river's graph is opened, because at about 0.5 MB a gauge it is too large to read every 5 minutes.
 
+**Rapid rise.** A Trend that is climbing unusually fast gets a different mark. No agency publishes a feet-per-hour threshold (the NWS defines a flash flood only as a rapid rise beginning within six hours of its cause), so the limits are ours, set from 30 days of Oregon gauges (Nov 11 to Dec 11 2026): rivers normally move about 0.1 ft an hour and the top 1% reach 0.25 to 0.45 (fastest 0.9); tide gauges' water level rises over 1.5 ft an hour on every tide, so a tide gauge is judged on its Surge, whose top 1% is 0.3 to 0.5 ft an hour. Rivers: 0.5 ft in an hour. Tidal streams, which USGS lists as site type ST-TS (the Coquille moves 1.3 ft an hour with the tide), need 1.5 ft. Tide gauges: Surge up 0.4 ft in an hour. The mark only applies at, or within 3 ft of, a Station's lowest flood level, so a fast rise far below any level adds no noise. The month was quiet (the Wilson River peaked at 8 ft against 12 ft minor flood), so the river limit is a first guess to revisit after a real storm.
+
+**Stations of concern.** NOAA's Inundation Dashboard blinks the pins of stations that may be flooding and lists them in a banner. Coastal Watch does the same, with our levels: "at flood level" is the minor level or higher (the action level is a prompt to watch, not flooding), and "may flood" is a next high tide or river crest that reaches minor. Only "at flood level" blinks, so a blinking ring always means water at flood level now. The banner is collapsed by default, so it does not take the Split screen. NOAA's other layers (coastal flood advisories and warnings, the minor-flood inundation map, cloud cover) are not built.
+
 ## Considered options
 
 - **Local levels in the link**, like the Area of responsibility: rejected, because a video-wall link copied around would spread someone's levels to screens that never chose them.
 - **Local levels shared through the site** (a file in the repository): rejected for now; it would make them look official and needs someone to own them. The settings file covers moving levels between screens.
 - **River Trends from NWS's own record at every refresh**: rejected for size (above).
 - **NDBC Trends from a history kept by the scheduled job**: left for later. The schedule does not run reliably yet, so the history would be full of gaps; NDBC buoys show no Trend and no graph, and say why.
+- **A two-step watch mark** (0.25 ft an hour) before rising fast: left out to keep one mark that means something.
 
 ## Consequences
 
 - CONTEXT.md's Threshold definition changes: Coastal Watch still invents no levels, but a viewer may set their own.
 - A river gauge that USGS does not measure has no Trend, though its graph still opens from NWS's record.
 - A tide gauge's Trend mostly follows the tide (rising for about six hours, then falling); Surge shows the departure from the tide.
-- The page now reads one more host, `api.waterdata.usgs.gov`, without a key. Its anonymous rate limit is far above one request per 5 minutes per screen.
+- The page now reads one more host, `api.waterdata.usgs.gov` (river records and which streams are tidal), without a key. Its anonymous rate limit is far above one request per 5 minutes per screen.

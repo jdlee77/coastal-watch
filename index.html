@@ -14,12 +14,12 @@
   --action: #ffff00; --minor: #ff9900; --moderate: #ff0000; --major: #cc33ff;
   --nws: #1565c0; --nos: #00796b; --local: #6a1b9a;
   /* Trend marks: rising, falling, steady */
-  --rise: #d84315; --fall: #1565c0; --steady: #78909c;
+  --rise: #b8651b; --fall: #1565c0; --steady: #78909c; --rapid: #b71c1c;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #0d141b; --card: #16212b; --ink: #e8eef3; --muted: #9aabba; --line: #2a3946;
           --normal: #4caf50; --nothr: #78909c; --nodata: #5f6b75; --nws: #64b5f6; --nos: #4db6ac; --local: #ce93d8;
-          --rise: #ff8a65; --fall: #64b5f6; --steady: #90a4ae; }
+          --rise: #d9a066; --fall: #64b5f6; --steady: #90a4ae; --rapid: #ff5252; }
   .leaflet-tile-pane { filter: grayscale(1) invert(1) brightness(.75) contrast(.9); opacity: .8; }
 }
 * { box-sizing: border-box; }
@@ -134,6 +134,24 @@ body.compact .silent-note:not(.only) { display: none; }
 .chip.changed { background: transparent; color: var(--local); border: 2px dashed var(--local); }
 .trend { font-weight: 600; margin-left: 6px; white-space: nowrap; }
 .trend.up { color: var(--rise); } .trend.down { color: var(--fall); } .trend.steady { color: var(--muted); }
+.trend.rapid { color: var(--rapid); font-weight: 800; text-transform: uppercase; letter-spacing: .02em; }
+.cw-marker { position: relative; }
+/* Stations of concern: a Station at flood level blinks (as on NOAA's Inundation Dashboard); a Stale one keeps the ring still. */
+.halo { position: absolute; inset: -32%; border-radius: 50%; border: 3px solid var(--halo); box-shadow: 0 0 0 2px #fff8, inset 0 0 0 2px #0006;
+        pointer-events: none; animation: blink 1.1s ease-in-out infinite; }
+.halo.still { animation: none; border-style: dashed; }
+@keyframes blink { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .2; transform: scale(1.25); } }
+.concern { margin: 8px 16px 0; background: var(--card); border: 2px solid var(--minor); border-radius: 8px; font-size: .9rem; }
+.concern[hidden] { display: none; }
+.concern summary { cursor: pointer; font-weight: 700; padding: 6px 12px; }
+.concern summary .dot { display: inline-block; width: .7em; height: .7em; border-radius: 50%; background: var(--moderate); margin-right: 6px; animation: blink 1.1s ease-in-out infinite; }
+.concern ul { list-style: none; margin: 0; padding: 0 12px 8px; max-height: 40vh; overflow: auto; }
+.concern li { display: flex; gap: 6px 10px; flex-wrap: wrap; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); }
+.concern li .what { flex: 1 1 14rem; min-width: 0; }
+.concern h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 8px 12px 0; }
+.trend-mark.rapid { transform-box: fill-box; transform-origin: center; animation: rapid 0.7s ease-in-out 4; }
+@keyframes rapid { 50% { transform: scale(1.5); } }
+@media (prefers-reduced-motion: reduce) { .halo, .concern summary .dot { animation: none; } .trend-mark.rapid { animation: none; } .cw-marker.pulse svg { animation: none; } }
 /* ---- Dialogs: levels, trend graph, settings ---- */
 dialog { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
          padding: 0; width: min(44rem, calc(100% - 24px)); max-height: calc(100% - 24px); }
@@ -201,6 +219,7 @@ footer a { color: inherit; }
   <button id="settingsOpen" type="button" title="Levels set here, and saving or loading settings">Settings</button>
 </header>
 <div class="note" id="note" role="status"></div>
+<details class="concern" id="concern" hidden></details>
 <div id="layout">
 <section id="mapPane" aria-label="Map"><div id="map"></div><div class="mapnote" id="mapnote"></div>
   <div id="drawLayer" aria-hidden="true"></div>
@@ -612,10 +631,13 @@ async function tideGauge(s) {
   const t = new Date(o.t), v = o.v;
   const p = (pred.predictions || []).find(x => coopsTime(x.t).getTime() === t.getTime());
   const surge = p ? v - parseFloat(p.v) : null;
+  // Surge over the last hours (Reading minus predicted tide at the same minute), for a rapid rise of the water above the tide.
+  const predAt = new Map((pred.predictions || []).map(x => [coopsTime(x.t).getTime(), parseFloat(x.v)]));
+  const surgeSeries = series.filter(x => predAt.has(x.t)).map(x => ({ t: x.t, v: x.v - predAt.get(x.t) }));
   const nextHigh = (hilo.predictions || []).map(x => ({ t: coopsTime(x.t), v: parseFloat(x.v), type: x.type }))
                    .find(x => x.type === "H" && x.t > now);
   const fc = nextHigh ? { t: nextHigh.t, v: nextHigh.v, label: "Next high tide (predicted)" } : null;
-  return { t, value: v, display: ft(v), surge, office, published: meta, forecast: fc, trend: Trend.trendOf(series, "tide_gauge") };
+  return { t, value: v, display: ft(v), surge, office, published: meta, forecast: fc, trend: Trend.trendOf(series, "tide_gauge", { surge: surgeSeries }) };
 }
 
 async function riverGage(s) {
@@ -677,8 +699,23 @@ async function readStation(s) {
 // USGS-measured river gauge in the area. NWS's own history of a gauge is a month long (about 0.5 MB
 // a gauge), too much to read every 5 minutes; it is read only when a Trend graph is opened.
 const USGS_IV = "https://api.waterdata.usgs.gov/ogcapi/v0/collections/continuous/items?f=json&parameter_code=00065&time=PT3H&limit=10000&properties=monitoring_location_id,time,value&monitoring_location_id=";
+// USGS marks tidal streams (the Coquille moves up to about 1.3 ft an hour with the tide) as site type ST-TS.
+// Read once per gauge. If the list cannot be read, every gauge is treated as tidal: a rapid rise then needs 1.5 ft an hour,
+// so a tide is not mistaken for a flood.
+const USGS_SITES = "https://api.waterdata.usgs.gov/ogcapi/v0/collections/monitoring-locations/items?f=json&properties=id,site_type_code&limit=500&id=";
+const tidalSites = new Map();
+async function readTidalSites(ids) {
+  const need = ids.filter(id => !tidalSites.has(id));
+  if (!need.length) return;
+  try {
+    const d = await getJSON(USGS_SITES + need.map(id => "USGS-" + id).join(","));
+    const tidal = new Set((d.features || []).filter(f => /^ST-TS|^ES/.test(f.properties.site_type_code || "")).map(f => f.properties.id));
+    for (const id of need) tidalSites.set(id, tidal.has("USGS-" + id));
+  } catch (e) { /* unknown this refresh: treated as tidal below */ }
+}
 async function riverTrends(readings) {
   const rivers = [...readings].filter(([s, r]) => s.kind === "river_gage" && r.usgsId && !r.error);
+  await readTidalSites(rivers.map(([, r]) => r.usgsId));
   for (let i = 0; i < rivers.length; i += 50) {
     const batch = rivers.slice(i, i + 50);
     try {
@@ -690,7 +727,7 @@ async function riverTrends(readings) {
         if (!by.has(p.monitoring_location_id)) by.set(p.monitoring_location_id, []);
         by.get(p.monitoring_location_id).push({ t: Date.parse(p.time), v });
       }
-      for (const [, r] of batch) r.trend = Trend.trendOf(by.get("USGS-" + r.usgsId), "river_gage");
+      for (const [s, r] of batch) r.trend = Trend.trendOf(by.get("USGS-" + r.usgsId), "river_gage", { tidal: tidalSites.get(r.usgsId) !== false });
     } catch (e) { /* no river Trends this refresh; Readings still show */ }
   }
 }
@@ -770,13 +807,20 @@ function thresholdLines(r) {
 }
 const TREND_WORD = { up: "rising", down: "falling", steady: "steady" };
 const TREND_MARK = { up: "▲", down: "▼", steady: "▬" };
-function trendText(tr) {
+function trendText(tr, alarm) {
   if (!tr) return "";
+  if (alarm) return `${alarm.what === "surge" ? "surge rising" : "rising"} fast ${alarm.change.toFixed(1)} ft in 1 h`;
   const amt = tr.dir === "steady" ? "" : ` ${Math.abs(tr.change).toFixed(1)} ft`;
   return `${TREND_WORD[tr.dir]}${amt} in ${tr.hours} h`;
 }
 // A Trend shows only for a Station that is not Silent: an old Reading has no current direction.
 const trendOf = r => !r.error && r.fresh !== "offline" ? r.trend || null : null;
+// A rapid rise worth a different mark: Fresh, at or near its lowest flood level in use (trend.js). Worked out at each render.
+function lowestLevel(r) {
+  const v = ((r.j && r.j.per) || []).filter(p => p.thr && !p.replaced).flatMap(p => LEVELS.slice(1).map(k => p.thr[k])).filter(x => x != null);
+  return v.length ? Math.min(...v) : null;
+}
+const alarmOf = r => r.fresh === "fresh" && trendOf(r) ? Trend.alarmOf(r.trend, r.value, lowestLevel(r)) : null;
 const keyOf = s => s.network + ":" + s.station_id;
 const cardId = key => "card-" + key.replace(/[^A-Za-z0-9]/g, "-");
 function stationHTML(x, top, inPopup) {
@@ -791,7 +835,8 @@ function stationHTML(x, top, inPopup) {
   const tags = [x.nearby ? chip("near", "nearby") : "", r.fresh === "stale" ? chip("stale", "stale") : "",
                 r.j && r.j.differ ? chip("differ", "sources differ") : "", changed].join(" ");
   const tr = trendOf(r);
-  const trend = tr ? ` <span class="trend ${tr.dir}" data-trend-dir="${tr.dir}">${TREND_MARK[tr.dir]} ${esc(trendText(tr))}</span>` : "";
+  const al = alarmOf(r);
+  const trend = tr ? ` <span class="trend ${al ? "rapid" : tr.dir}" data-trend-dir="${tr.dir}"${al ? ' data-rapid="true"' : ""}>${al ? "▲" : TREND_MARK[tr.dir]} ${esc(trendText(tr, al))}</span>` : "";
   let sub = [];
   if (r.surge != null) sub.push(esc(`Surge ${r.surge >= 0 ? "+" : "−"}${Math.abs(r.surge).toFixed(1)} ft vs predicted tide`));
   if (r.detail) sub.push(esc(r.detail));
@@ -812,6 +857,15 @@ function stationHTML(x, top, inPopup) {
   </div>`;
 }
 // Silent Station (CONTEXT.md): no Reading from the last 24 hours, Offline or never read.
+// Stations of concern (as on NOAA's Inundation Dashboard): Stations at or above their minor flood level now ("flooding"),
+// and Stations below it whose next high tide or forecast crest reaches it ("possible"). Silent Stations are left out.
+const FLOOD = "minor";
+const atFlood = l => l != null && rank(l) >= rank(FLOOD);
+function concernOf(r) {
+  if (r.error || r.fresh === "offline") return null;
+  if (atFlood(r.level)) return "flooding";
+  return r.forecast && r.forecast.j && atFlood(r.forecast.j.level) ? "possible" : null;
+}
 const isSilent = r => !!r.error || r.fresh === "offline";
 // Urgency: Threshold level first (major … below flood, then no threshold), Fresh before Stale, Silent last.
 const urgency = x => isSilent(x.r) ? -2 : x.r.level == null ? -1 : rank(x.r.level) * 2 + (x.r.fresh === "fresh" ? 1 : 0);
@@ -842,8 +896,30 @@ function render() {
   $("localNote").innerHTML = local.length ? `<div class="banner" id="localLevels">${chip("changed", "local levels")}
     ${local.length} Station${local.length === 1 ? " uses" : "s use"} levels set here in this browser${replacing ? `, ${replacing} of them in place of published levels` : ""}:
     ${esc(local.map(x => x.s.name).join(", "))}. <button type="button" class="linkbtn" data-open-settings>Settings</button></div>` : "";
+  renderConcern();
   renderBoard();
   renderMap();
+}
+const WORST = { flooding: 0, possible: 1 };
+function renderConcern() {
+  const list = areas.flatMap(a => a.items.filter(x => !x.nearby && shown(x)).map(x => ({ x, a, c: concernOf(x.r) }))).filter(e => e.c)
+    .sort((p, q) => WORST[p.c] - WORST[q.c] || rank(q.c === "flooding" ? q.x.r.level : q.x.r.forecast.j.level) - rank(p.c === "flooding" ? p.x.r.level : p.x.r.forecast.j.level) || p.x.s.name.localeCompare(q.x.s.name));
+  const el = $("concern"), was = el.open;
+  const now = list.filter(e => e.c === "flooding"), soon = list.filter(e => e.c === "possible");
+  el.hidden = !list.length;
+  if (!list.length) { el.innerHTML = ""; return; }
+  const row = e => {
+    const r = e.x.r, f = e.c === "possible", lvl = f ? r.forecast.j.level : r.level;
+    return `<li data-concern-key="${esc(keyOf(e.x.s))}"><span class="what"><b>${esc(e.x.s.name)}</b> <span class="kind">${KIND_LABEL[e.x.s.kind]} · ${esc(e.a.name)}</span></span>
+      ${f ? `${esc(ft(r.display ? r.value : null))} now · ${esc(r.forecast.label)} ${esc(ft(r.forecast.v))} ${esc(fmtDayTime.format(r.forecast.t))} ${chip(lvl, lvl)}`
+          : `${esc(r.display)} ${levelChip(r)}${r.fresh === "stale" ? " " + chip("stale", "stale") : ""}`}
+      <button type="button" class="linkbtn" data-show-map="${esc(keyOf(e.x.s))}">Show on map</button>
+      <button type="button" class="linkbtn" data-open-board="${esc(keyOf(e.x.s))}">Open on Board</button></li>`;
+  };
+  el.innerHTML = `<summary>${now.length ? '<span class="dot"></span>' : ""}Stations of concern: ${[now.length ? `${now.length} at flood level` : "", soon.length ? `${soon.length} may flood` : ""].filter(Boolean).join(" · ")}</summary>
+    ${now.length ? `<h3>At or above minor flood level now</h3><ul>${now.map(row).join("")}</ul>` : ""}
+    ${soon.length ? `<h3>Below it now, forecast to reach it</h3><ul>${soon.map(row).join("")}</ul>` : ""}`;
+  el.open = was;
 }
 function renderBoard() {
   const c = isCompact();
@@ -920,7 +996,7 @@ document.getElementById("dlCsv").onclick = e => {
 const COLORS = () => { const cs = getComputedStyle(document.documentElement);
   const v = n => cs.getPropertyValue("--" + n).trim(); return { normal: v("normal"), action: v("action"), minor: v("minor"),
   moderate: v("moderate"), major: v("major"), nothr: v("nothr"), nodata: v("nodata"), ink: v("ink"), card: v("card"), differ: v("minor"),
-  rise: v("rise"), fall: v("fall"), steady: v("steady") }; };
+  rise: v("rise"), fall: v("fall"), steady: v("steady"), rapid: v("rapid") }; };
 // What a marker shows: Threshold level, "nothr", or "nodata"/"offline".
 function markerState(r) {
   if (r.error) return "nodata";
@@ -928,15 +1004,17 @@ function markerState(r) {
   return r.level == null ? "nothr" : r.level;
 }
 // The Trend mark beside a marker's top right: a triangle pointing up (rising) or down (falling), or a bar (steady).
-function trendSVG(dir, px) {
+function trendSVG(dir, px, rapid) {
   if (!dir) return "";
-  const C = COLORS(), cx = px * 1.02, cy = px * .02, r = px * .3, sw = px * .07;
+  const C = COLORS(), cx = px * 1.02, cy = px * .02, r = px * (rapid ? .44 : .3), sw = px * (rapid ? .12 : .07);
+  // A rapid rise is a larger solid dark-red triangle with a white ring, drawn on top and pulsing.
+  if (rapid) return `<g class="trend-mark rapid" stroke="#fff" stroke-width="${sw}" paint-order="stroke"><polygon points="${cx},${cy - r} ${cx + r},${cy + r * .75} ${cx - r},${cy + r * .75}" fill="${C.rapid}"/></g>`;
   const shape = dir === "up" ? `<polygon points="${cx},${cy - r} ${cx + r},${cy + r * .75} ${cx - r},${cy + r * .75}" fill="${C.rise}"/>`
     : dir === "down" ? `<polygon points="${cx},${cy + r} ${cx + r},${cy - r * .75} ${cx - r},${cy - r * .75}" fill="${C.fall}"/>`
     : `<rect x="${cx - r}" y="${cy - r * .35}" width="${2 * r}" height="${r * .7}" rx="${r * .2}" fill="${C.steady}"/>`;
   return `<g class="trend-mark" stroke="${C.card}" stroke-width="${sw}" paint-order="stroke">${shape}</g>`;
 }
-function shapeSVG(kind, state, fresh, differ, px, trend) {
+function shapeSVG(kind, state, fresh, differ, px, trend, rapid) {
   const C = COLORS(), h = px / 2, w = px * .42;
   const fill = state === "offline" || state === "nodata" ? C.nodata : state === "nothr" ? C.card : C[state];
   const stroke = state === "nothr" ? C.nothr : C.ink;
@@ -946,7 +1024,7 @@ function shapeSVG(kind, state, fresh, differ, px, trend) {
     : kind === "river_gage" ? `<polygon points="${h},${h - w * 1.1} ${h + w * 1.05},${h + w * .8} ${h - w * 1.05},${h + w * .8}"/>`
     : `<polygon points="${h},${h - w * 1.1} ${h + w * 1.1},${h} ${h},${h + w * 1.1} ${h - w * 1.1},${h}"/>`;
   const ring = differ ? `<circle cx="${h}" cy="${h}" r="${w * 1.55}" fill="none" stroke="${C.differ}" stroke-width="${sw * 1.2}"/>` : "";
-  return `<svg width="${px}" height="${px}" viewBox="0 0 ${px} ${px}">${ring}<g fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}>${shape}</g>${trendSVG(trend, px)}</svg>`;
+  return `<svg width="${px}" height="${px}" viewBox="0 0 ${px} ${px}">${ring}<g fill="${fill}" stroke="${stroke}" stroke-width="${sw}"${dash}>${shape}</g>${trendSVG(trend, px, rapid)}</svg>`;
 }
 const STATE_TEXT = { offline: "offline", nodata: "no current data", nothr: "no threshold", normal: "below flood" };
 let map = null, markers = new Map(), areaLabels = [], mapTouched = false, mapFitted = false;
@@ -1055,7 +1133,9 @@ function mapLegend() {
     ${row(shapeSVG("tide_gauge", "normal", "stale", false, px), "stale (dashed outline)")}
     ${row(shapeSVG("tide_gauge", "offline", "offline", false, px), "offline / no current data (grey)")}
     ${row(shapeSVG("tide_gauge", "minor", "fresh", true, px), "sources differ (orange ring)")}
-    ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "up"), "rising (red triangle up)")}
+    <div class="row"><span class="halo-key" style="display:inline-block;width:${px}px;height:${px}px;border-radius:50%;border:3px solid ${COLORS().moderate}"></span><span>blinking ring: at or above its minor flood level (listed under Stations of concern)</span></div>
+    ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "up", true), "rising fast: river up 0.5 ft in an hour, or tide gauge Surge up 0.4 ft (large dark-red triangle, pulses)")}
+    ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "up"), "rising (orange triangle up)")}
     ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "down"), "falling (blue triangle down)")}
     ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "steady"), "steady (grey bar)")}
   </details>`;
@@ -1068,10 +1148,12 @@ function renderMap() {
   for (const x of own) {
     const key = keyOf(x.s); seen.add(key);
     const state = markerState(x.r), differ = !!(x.r.j && x.r.j.differ && !x.r.error && x.r.fresh !== "offline");
-    const tr = trendOf(x.r);
-    const label = `${x.s.name}, ${KIND_LABEL[x.s.kind].toLowerCase()}, ${STATE_TEXT[state] || state}${x.r.fresh === "stale" ? ", stale" : ""}${differ ? ", sources differ" : ""}${x.r.local ? ", levels set here" : ""}${tr ? ", " + trendText(tr) : ""}`;
+    const tr = trendOf(x.r), al = alarmOf(x.r), concern = concernOf(x.r);
+    const flooding = concern === "flooding";
+    const halo = flooding ? `<span class="halo${x.r.fresh === "fresh" ? "" : " still"}" style="--halo:${COLORS()[x.r.level]}"></span>` : "";
+    const label = `${x.s.name}, ${KIND_LABEL[x.s.kind].toLowerCase()}, ${STATE_TEXT[state] || state}${x.r.fresh === "stale" ? ", stale" : ""}${differ ? ", sources differ" : ""}${x.r.local ? ", levels set here" : ""}${flooding ? ", at flood level" : concern ? ", may flood" : ""}${tr ? ", " + trendText(tr, al) : ""}`;
     const html = `<div class="cw-marker" role="button" tabindex="0" aria-label="${esc(label)}" title="${esc(label)}" data-station="${esc(key)}"
-      data-kind="${x.s.kind}" data-state="${state}" data-fresh="${x.r.fresh}" data-differ="${differ}" data-trend-dir="${tr ? tr.dir : ""}">${shapeSVG(x.s.kind, state, x.r.fresh, differ, px, tr && tr.dir)}</div>`;
+      data-kind="${x.s.kind}" data-state="${state}" data-fresh="${x.r.fresh}" data-differ="${differ}" data-trend-dir="${tr ? tr.dir : ""}" data-rapid="${!!al}" data-concern="${concern || ""}">${halo}${shapeSVG(x.s.kind, state, x.r.fresh, differ, px, tr && tr.dir, !!al)}</div>`;
     const icon = L.divIcon({ html, className: "", iconSize: [px, px], iconAnchor: [px / 2, px / 2] });
     let m = markers.get(key);
     if (!m) {
