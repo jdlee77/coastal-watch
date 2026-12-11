@@ -1437,3 +1437,49 @@ test.describe("NWS flood alerts", () => {
     await expect(page.locator("#concern summary")).toHaveText("NWS flood alerts: 2 in effect");
   });
 });
+
+test.describe("Tsunami inundation layer", () => {
+  const asks = page => { const urls = []; page.on("request", r => /gis\.dogami\.oregon\.gov/.test(r.url()) && urls.push(r.url())); return urls; };
+
+  test("is off until switched on, and asks DOGAMI for nothing while off", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const urls = asks(page);
+    await open(page, "#map");
+    await expect(page.locator("#showTsunami")).not.toBeChecked();
+    await expect(page.locator("#tsunamiMore")).toBeHidden();
+    expect(urls).toHaveLength(0);
+  });
+
+  test("switching it on draws the large local quake and says it is a planning map, not a forecast", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const urls = asks(page);
+    await open(page, "#map");
+    await page.locator("#showTsunami").check();
+    await expect.poll(() => urls.length).toBeGreaterThan(0);
+    for (const u of urls) { expect(u).toContain("/OTGC1/MapServer/export"); expect(u).toContain("layers=show:77"); expect(u).toContain("bboxSR=3857"); }
+    await expect(page.locator("#tsunamiMore")).toContainText("not a forecast");
+    await expect(page.locator(".leaflet-tsunami-pane img").first()).toBeVisible();
+  });
+
+  test("choosing another scenario redraws with that scenario, and the choice is remembered", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const urls = asks(page);
+    await open(page, "#map");
+    await page.locator("#showTsunami").check();
+    await page.locator("#tsunamiScenario").selectOption("78");
+    await expect.poll(() => urls.some(u => u.includes("layers=show:78"))).toBe(true);
+    await page.reload();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator("#showTsunami")).toBeChecked();
+    await expect(page.locator("#tsunamiScenario")).toHaveValue("78");
+  });
+
+  test("switching it off removes the pictures", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await page.locator("#showTsunami").check();
+    await expect(page.locator(".leaflet-tsunami-pane img").first()).toBeAttached();
+    await page.locator("#showTsunami").uncheck();
+    await expect(page.locator(".leaflet-tsunami-pane img")).toHaveCount(0);
+  });
+});

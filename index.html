@@ -168,6 +168,11 @@ body.compact .silent-note:not(.only) { display: none; }
 .cw-alerts { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: .85rem;
              box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 .cw-alerts label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.cw-tsunami { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: .85rem; box-shadow: 0 1px 4px rgba(0,0,0,.3); max-width: 15rem; }
+.cw-tsunami label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.cw-tsunami select { margin-top: 4px; width: 100%; font: inherit; }
+.cw-tsunami .note { margin-top: 4px; font-size: .75rem; color: var(--muted); }
+.cw-tsunami .swatch { border-color: #e69800; background: #ffff0099; }
 .cw-alerts .swatch, .swatch { display: inline-block; width: 1em; height: 1em; border-radius: 2px; border: 2px solid #7cfc00; background: #7cfc0033; flex: none; }
 .trend-mark.rapid { transform-box: fill-box; transform-origin: center; animation: rapid 0.7s ease-in-out 4; }
 @keyframes rapid { 50% { transform: scale(1.5); } }
@@ -1107,6 +1112,24 @@ function ensureMap() {
     return d;
   };
   alertCtl.addTo(map);
+  map.createPane("tsunamiPane").style.zIndex = 340; // under the alert areas
+  const tsuCtl = L.control({ position: "topright" });
+  tsuCtl.onAdd = () => {
+    const d = L.DomUtil.create("div", "cw-tsunami");
+    d.innerHTML = '<label><input type="checkbox" id="showTsunami"> <span class="swatch"></span> Tsunami inundation</label>' +
+      '<div id="tsunamiMore" hidden><select id="tsunamiScenario" aria-label="Tsunami scenario">' +
+      TSUNAMI.map(t => `<option value="${t.layer}">${t.name}</option>`).join("") + '</select>' +
+      '<div class="note">DOGAMI planning map of a possible event, not a forecast. Nothing here says a tsunami is coming.</div></div>';
+    L.DomEvent.disableClickPropagation(d);
+    const box = d.querySelector("#showTsunami"), sel = d.querySelector("select");
+    box.checked = showTsunami; sel.value = tsunamiScenario;
+    d.querySelector("#tsunamiMore").hidden = !showTsunami;
+    box.onchange = () => { showTsunami = box.checked; store("cw-tsunami", showTsunami ? "1" : "0"); d.querySelector("#tsunamiMore").hidden = !showTsunami; drawTsunami(); };
+    sel.onchange = () => { tsunamiScenario = sel.value; store("cw-tsunami-scn", tsunamiScenario); drawTsunami(); };
+    return d;
+  };
+  tsuCtl.addTo(map);
+  drawTsunami();
   return map;
 }
 
@@ -1196,6 +1219,26 @@ function mapLegend() {
   </details>`;
 }
 // NWS flood alerts (nws-alerts.js) as shaded areas under the markers, in the NWS's own colors; Advisories are dashed.
+// ---- Tsunami inundation: DOGAMI's planning maps, drawn as a picture layer (off until switched on) ----
+// Oregon DOGAMI's statewide tsunami map service. Each layer is one earthquake scenario; the map is a picture the server draws.
+const TSUNAMI_SERVICE = "https://gis.dogami.oregon.gov/arcgis/rest/services/Public/OTGC1/MapServer/export";
+const TSUNAMI = [
+  { layer: 77, name: "Cascadia XL1 (large local quake)" }, { layer: 78, name: "Cascadia XXL1 (largest local quake)" },
+  { layer: 76, name: "Cascadia L1" }, { layer: 75, name: "Cascadia M1" }, { layer: 74, name: "Cascadia SM1 (smaller)" },
+  { layer: 73, name: "Alaska distant quake (AKmax)" }];
+let showTsunami = false, tsunamiScenario = "77", tsunamiLayer = null;
+const TsunamiTiles = L.TileLayer.extend({
+  getTileUrl(c) {
+    const crs = this._map.options.crs, size = this.getTileSize();
+    const nw = crs.project(this._map.unproject(c.scaleBy(size), c.z)), se = crs.project(this._map.unproject(c.add([1, 1]).scaleBy(size), c.z));
+    return `${TSUNAMI_SERVICE}?bbox=${nw.x},${se.y},${se.x},${nw.y}&bboxSR=3857&imageSR=3857&size=${size.x},${size.y}&format=png32&transparent=true&layers=show:${this.options.layer}&f=image`;
+  } });
+function drawTsunami() {
+  if (tsunamiLayer) { tsunamiLayer.remove(); tsunamiLayer = null; }
+  if (!showTsunami || !map) return;
+  tsunamiLayer = new TsunamiTiles("", { pane: "tsunamiPane", layer: tsunamiScenario, opacity: .6, minZoom: 6,
+    attribution: 'Tsunami: <a href="https://www.oregongeology.org/tsunami/" target="_blank" rel="noopener">DOGAMI</a>' }).addTo(map);
+}
 let alerts = [], alertsOk = true, showAlerts = true, alertLayer = null;
 function drawAlerts() {
   if (!map) return;
@@ -1791,6 +1834,8 @@ loadLocalLevels();
 compact = recall("cw-compact") === "1";
 showSilent = recall("cw-silent") === "1";
 showAlerts = recall("cw-alerts") !== "0";
+showTsunami = recall("cw-tsunami") === "1";
+tsunamiScenario = TSUNAMI.some(t => String(t.layer) === recall("cw-tsunami-scn")) ? recall("cw-tsunami-scn") : "77";
 legend();
 initialLayout();
 refresh();

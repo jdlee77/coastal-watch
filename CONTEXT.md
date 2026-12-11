@@ -93,6 +93,10 @@ _Avoid_: Tendency, direction, rate
 A Fresh or Stale Station at or above its minor flood level now ("at flood level"), or below it but with a next high tide or NWS forecast crest that reaches it ("may flood"). At flood level blinks on the Map (still and dashed when Stale) and every Station of concern is listed, worst first, in the banner at the top. Uses the levels in use, LOCAL ones included; a Silent Station is never listed. After NOAA's Inundation Dashboard, which blinks the pins of stations that may be flooding.
 _Avoid_: Area of concern (that is the Area of responsibility), alert, alarm
 
+**Tsunami inundation layer**:
+DOGAMI's planning map of the ground a modeled tsunami would flood, one earthquake scenario at a time (Cascadia XL1 by default). A Map switch, off by default, read as a picture from DOGAMI's statewide tsunami map service. It is a what-if map, not a forecast or a Reading, and it does not change a Station's color or Area status.
+_Avoid_: Flood map (no storm-surge or high-tide flood map exists for Oregon), evacuation zone (DOGAMI's separate product)
+
 **NWS flood alert**:
 An active NWS Warning, Watch or Advisory for coastal flood, flood, flash flood, storm surge or high surf, with the area it covers. Shaded on the Map in the NWS's own colors (Advisories dashed), listed in the banner with its office and expiry, and named on each Coastal area whose own Stations lie inside it. Read from the NWS watch/warning/advisory map service, the same source NOAA's Inundation Dashboard draws from. It is the agency's alert, kept apart from Coastal Watch's own marks: it does not change a Station's color or Area status. If the service cannot be read, the page says so.
 _Avoid_: Warning (an NWS product level; use "alert" for any of the three), advisory (likewise)
