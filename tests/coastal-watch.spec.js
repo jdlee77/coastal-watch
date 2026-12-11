@@ -1123,3 +1123,16 @@ test.describe("Guide page", () => {
     await expect(page.locator("#areaName")).toHaveText("Oregon coast");
   });
 });
+
+test.describe("Map pop-up in Split", () => {
+  test("a marker's pop-up shows the Station's Reading in Split, where the Board is Compact", async ({ page }) => {
+    await page.setViewportSize(WALL);
+    await open(page, "#split");
+    await marker(page, "USGS:14301500").click();
+    const pop = page.locator(".leaflet-popup .st");
+    await expect(pop).toBeVisible();
+    await expect(pop).toContainText("Wilson River near Tillamook");
+    await expect(pop.locator(".val")).toContainText("4.3 ft");
+    await expect(pop.getByRole("button", { name: "Trend graph" })).toBeVisible();
+  });
+});
