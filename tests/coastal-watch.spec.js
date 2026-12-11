@@ -2,7 +2,7 @@
 // Every outside request is answered from tests/fixtures (recorded 25 Nov 2026, 12:26 PT,
 // during king-tide flooding), and the page clock is frozen at that moment.
 const { test, expect } = require("@playwright/test");
-const { useFixtures, minutesAgo, coopsStamp } = require("./fixtures");
+const { useFixtures, minutesAgo, coopsStamp, read } = require("./fixtures");
 
 const WALL = { width: 1920, height: 1080 };
 const DESK = { width: 1400, height: 1000 };
@@ -1018,14 +1018,14 @@ test.describe("Trends", () => {
     await expect(m).toHaveAttribute("data-trend-dir", "up");
     await expect(m.locator(".trend-mark polygon")).toHaveCount(1);
     await expect(m).toHaveAttribute("aria-label", /rising 0\.8 ft in 1 h/);
-    await expect(page.locator("#maplegend")).toContainText("rising (red triangle up)");
+    await expect(page.locator("#maplegend")).toContainText("rising (orange triangle up)");
   });
 
   test("river Trends come from USGS's record: falling and steady", async ({ page }) => {
     await page.setViewportSize(DESK);
     const both = { type: "FeatureCollection", features: [...usgs("14301500", [[60, 5.0], [30, 4.6], [0, 4.33]]).features,
                                                          ...usgs("14306500", [[60, 8.0], [0, 8.05]]).features] };
-    await openWith(page, "#map", [[/api\.waterdata\.usgs\.gov/, both]]);
+    await openWith(page, "#map", [[/waterdata\.usgs\.gov.*continuous/, both]]);
     await expect(marker(page, "USGS:14301500")).toHaveAttribute("data-trend-dir", "down");
     await expect(marker(page, "USGS:14301500").locator(".trend-mark polygon")).toHaveCount(1);
     const alsea = marker(page, "USGS:14306500");
@@ -1149,5 +1149,69 @@ test.describe("Header over the Map", () => {
     }
     const bg = await page.locator("header").evaluate(h => getComputedStyle(h).backgroundColor);
     expect(bg).not.toMatch(/rgba\(.*, 0\)|transparent/);
+  });
+});
+
+test.describe("Rapid rise", () => {
+  const wilsonRising = (stage, from, to) => [[/waterdata\.usgs\.gov.*continuous/, usgs("14301500", [[60, from], [30, (from + to) / 2], [0, to]])]];
+  // Wilson River's lowest flood level is 10.5 ft (action); the mark is for a rise at or within 3 ft of it.
+
+  test("a river rising 0.8 ft in an hour near its flood level gets the large dark-red mark and 'rising fast'", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await openWith(page, "#map", wilsonRising(8, 7.2, 8), { edit: riverAt("TLMO3", 8) });
+    const m = marker(page, "USGS:14301500");
+    await expect(m).toHaveAttribute("data-rapid", "true");
+    await expect(m.locator(".trend-mark.rapid polygon")).toHaveCount(1);
+    await expect(m).toHaveAttribute("aria-label", /rising fast 0\.8 ft in 1 h/);
+    await expect(marker(page, "CO-OPS:9437540")).toHaveAttribute("data-rapid", "false");
+    await page.getByRole("button", { name: "Board", exact: true }).click();
+    const t = card(page, "USGS:14301500").locator(".trend");
+    await expect(t).toHaveText("▲ rising fast 0.8 ft in 1 h");
+    await expect(t).toHaveClass(/rapid/);
+  });
+
+  test("the same rise far below the flood level is only a Trend", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await openWith(page, "#map", wilsonRising(4.3, 3.5, 4.3)); // 4.3 ft against 10.5 ft: more than 3 ft below
+    const m = marker(page, "USGS:14301500");
+    await expect(m).toHaveAttribute("data-trend-dir", "up");
+    await expect(m).toHaveAttribute("data-rapid", "false");
+    await expect(m.locator(".trend-mark.rapid")).toHaveCount(0);
+  });
+
+  test("a river USGS lists as a tidal stream needs 1.5 ft in an hour", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const rise = d => [[/waterdata\.usgs\.gov.*continuous/, usgs("14327055", [[60, 10], [0, 10 + d]])]];
+    await openWith(page, "#map", rise(0.8), { edit: riverAt("COQO3", 100) });
+    await expect(marker(page, "USGS:14327055")).toHaveAttribute("data-trend-dir", "up");
+    await expect(marker(page, "USGS:14327055")).toHaveAttribute("data-rapid", "false"); // Coquille: a tidal stream
+    await page.unroute(/waterdata\.usgs\.gov.*continuous/);
+    await page.route(/waterdata\.usgs\.gov.*continuous/, r => r.fulfill({ json: usgs("14327055", [[60, 10], [0, 11.6]]) }));
+    await page.locator("#refresh").click();
+    await expect(marker(page, "USGS:14327055")).toHaveAttribute("data-rapid", "true");
+  });
+
+  test("a tide gauge's rapid rise is its Surge rising, not the tide", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    // Garibaldi: predicted tide at the two moments, then Readings that put the water 0.5 ft further above it (or not).
+    const preds = read("coops-predictions-6-9437540.json").predictions;
+    const pred = m => parseFloat(preds.find(p => p.t === coopsStamp(minutesAgo(m))).v);
+    const series = (surgeThen, surgeNow) => tideSeries("9437540", [[68, pred(68) + surgeThen], [8, pred(8) + surgeNow]]);
+    await open(page, "#map", { edit: series(1.0, 1.5) });
+    const m = marker(page, "CO-OPS:9437540");
+    await expect(m).toHaveAttribute("data-rapid", "true");
+    await expect(m).toHaveAttribute("aria-label", /surge rising fast 0\.5 ft in 1 h/);
+    await page.goto("/#map");
+    await useFixtures(page, { edit: series(1.0, 1.1) }); // the water moves as much, but the Surge hardly changes: just the tide
+    await page.reload();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(marker(page, "CO-OPS:9437540")).toHaveAttribute("data-rapid", "false");
+    await expect(marker(page, "CO-OPS:9437540")).toHaveAttribute("data-trend-dir", /^(up|down|steady)$/);
+  });
+
+  test("the Map key explains the large mark", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await expect(page.locator("#maplegend")).toContainText("rising fast: river up 0.5 ft in an hour, or tide gauge Surge up 0.4 ft");
   });
 });

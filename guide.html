@@ -32,9 +32,9 @@ th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1p
 td code { overflow-wrap: anywhere; font-size: .8rem; }
 @media (max-width: 640px) { table, tbody, tr, td { display: block; } thead { display: none; } td { border: 0; padding: 2px 0; } tr { border-top: 1px solid var(--line); padding: 8px 0; } }
 kbd, .tag { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; border: 1px solid var(--line); }
-.tag.up { color: #d84315; border-color: #d84315; } .tag.down { color: #1565c0; border-color: #1565c0; }
+.tag.up { color: #b8651b; border-color: #b8651b; } .tag.down { color: #1565c0; border-color: #1565c0; }
 .tag.local { color: #6a1b9a; border-color: #6a1b9a; }
-@media (prefers-color-scheme: dark) { .tag.up { color: #ff8a65; border-color: #ff8a65; } .tag.down { color: #64b5f6; border-color: #64b5f6; } .tag.local { color: #ce93d8; border-color: #ce93d8; } }
+@media (prefers-color-scheme: dark) { .tag.up { color: #d9a066; border-color: #d9a066; } .tag.down { color: #64b5f6; border-color: #64b5f6; } .tag.local { color: #ce93d8; border-color: #ce93d8; } }
 </style>
 </head>
 <body>
@@ -66,11 +66,18 @@ kbd, .tag { display: inline-block; padding: 0 8px; border-radius: 999px; font-si
   <h2>Trends: which way is it moving?</h2>
   <p>A small mark beside each Map marker, and a line on the Board ("rising 0.8 ft in 1 h"):</p>
   <ul>
-    <li><span class="tag up">▲ rising</span> red triangle pointing up</li>
+    <li><span class="tag up">▲ rising</span> orange triangle pointing up</li>
     <li><span class="tag down">▼ falling</span> blue triangle pointing down</li>
     <li><span class="tag">▬ steady</span> grey bar</li>
   </ul>
   <p>Tide and river gauges compare with an hour ago and count as steady within 0.1 ft. Wave buoys compare with three hours ago and count as steady within 1 ft.</p>
+  <p><b>Rising fast:</b> a larger, solid dark-red triangle that pulses, and the Board says "<b>rising fast</b>". It appears when a Station is climbing unusually fast <i>and</i> is already at, or within 3 ft of, its lowest flood level:</p>
+  <ul>
+    <li>a river gauge up 0.5 ft or more in an hour (1.5 ft where USGS lists the river as tidal);</li>
+    <li>a tide gauge whose Surge (water above the predicted tide) is up 0.4 ft or more in an hour.</li>
+  </ul>
+  <p class="muted">These limits are Coastal Watch's own, set from a month of Oregon readings. No agency publishes a rate-of-rise threshold, so this is a prompt to look, not a warning.
+    A Station with no flood level is never marked (use <b>Levels</b> to give it one), and wave buoys have no rapid rise.</p>
   <p class="muted">A tide gauge follows the tide, so it rises for about six hours and then falls. To see whether the water is higher than the tide should be, read Surge.
     NDBC buoys have no Trend, and a Station with no Reading in the last 24 hours (a Silent Station) shows none.</p>
 </section>

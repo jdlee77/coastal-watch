@@ -24,7 +24,7 @@ function fixtureKey(url) {
   if ((m = u.pathname.match(/\/nwps\/v1\/gauges\/(\w+)\/stageflow\/forecast$/))) return `nwps-${m[1]}-forecast.json`;
   if ((m = u.pathname.match(/\/nwps\/v1\/gauges\/(\w+)\/stageflow$/))) return `nwps-${m[1]}-stageflow.json`;
   // USGS's record of the last hours for the area's river gauges, in one request.
-  if (u.hostname === "api.waterdata.usgs.gov") return "usgs-continuous.json";
+  if (u.hostname === "api.waterdata.usgs.gov") return u.pathname.includes("/monitoring-locations/") ? "usgs-monitoring-locations.json" : "usgs-continuous.json";
   if ((m = u.pathname.match(/\/nwps\/v1\/gauges\/(\w+)$/))) return `nwps-${m[1]}.json`;
   if (u.pathname.endsWith("/data/waves.json")) return "waves.json";
   // CDIP's data server answers in text and XML; these fixtures are kept as text.
