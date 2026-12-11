@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coastal Watch guide</title>
+<meta name="description" content="How to set your own flood levels, read Trends and save settings in Coastal Watch.">
+<style>
+:root { --bg: #f3f5f7; --card: #ffffff; --ink: #14202b; --muted: #5a6875; --line: #d6dde3; --link: #1565c0; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #0d141b; --card: #16212b; --ink: #e8eef3; --muted: #9aabba; --line: #2a3946; --link: #64b5f6; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 1rem/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+header { background: var(--card); border-bottom: 1px solid var(--line); padding: 10px 16px; }
+header a { color: var(--muted); font-size: .9rem; }
+h1 { font-size: 1.4rem; margin: 4px 0 0; }
+main { max-width: 52rem; margin: 0 auto; padding: 8px 16px 40px; }
+section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 4px 16px 12px; margin-top: 16px; }
+h2 { font-size: 1.15rem; margin: 12px 0 6px; }
+a { color: var(--link); }
+p, li { max-width: 46rem; }
+.muted { color: var(--muted); font-size: .9rem; }
+.url { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+.url code { flex: 1 1 18rem; min-width: 0; overflow-wrap: anywhere; background: var(--bg); border: 1px solid var(--line);
+            border-radius: 6px; padding: 5px 8px; font-size: .85rem; }
+.url .label { flex: 0 0 5.5rem; font-weight: 600; }
+button { font: inherit; font-size: .85rem; padding: 4px 10px; border-radius: 6px; border: 1px solid var(--line);
+         background: var(--bg); color: var(--ink); cursor: pointer; }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th, td { text-align: left; vertical-align: top; padding: 6px 8px; border-top: 1px solid var(--line); }
+td code { overflow-wrap: anywhere; font-size: .8rem; }
+@media (max-width: 640px) { table, tbody, tr, td { display: block; } thead { display: none; } td { border: 0; padding: 2px 0; } tr { border-top: 1px solid var(--line); padding: 8px 0; } }
+kbd, .tag { display: inline-block; padding: 0 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; border: 1px solid var(--line); }
+.tag.up { color: #d84315; border-color: #d84315; } .tag.down { color: #1565c0; border-color: #1565c0; }
+.tag.local { color: #6a1b9a; border-color: #6a1b9a; }
+@media (prefers-color-scheme: dark) { .tag.up { color: #ff8a65; border-color: #ff8a65; } .tag.down { color: #64b5f6; border-color: #64b5f6; } .tag.local { color: #ce93d8; border-color: #ce93d8; } }
+</style>
+</head>
+<body>
+<header>
+  <a href="./">← Coastal Watch</a>
+  <h1>Using Levels, Trends and Settings</h1>
+</header>
+<main>
+<p>Three tools for the watch floor: set your own flood levels, see which way each Station is moving, and save your setup to a file.</p>
+
+<section id="levels">
+  <h2>Set your own flood levels</h2>
+  <ol>
+    <li>On any Station (on the Board, or in a Map marker's pop-up), press <b>Levels</b>.</li>
+    <li>Enter the action, minor, moderate and major levels in feet. Leave a step empty to skip it. Levels must rise from action to major.
+      Use the Station's own scale: water level above MLLW for tide gauges, stage for rivers, wave height for buoys.</li>
+    <li>Press <b>Save</b>.</li>
+  </ol>
+  <p><b>Stations with no published levels</b> (every wave buoy, some rivers) use your levels at once.</p>
+  <p><b>Stations with published levels:</b> Coastal Watch warns you that yours will replace the agency's, and asks you to press
+    <b>Yes, use my levels</b>. The agency's levels stay on the Station, marked "not used".</p>
+  <p>Wherever your levels are used they are marked <span class="tag local">LOCAL</span>, the Station says "levels set here" or "levels changed here",
+    and a banner at the top names the Stations. They are not official, and NWS advisories and warnings still use the published levels.</p>
+  <p><b>To undo:</b> open Levels and press <b>Reset to published levels</b>, or use <b>Settings → Reset all</b>.</p>
+  <p class="muted">Your levels are kept in this browser only. Another screen shows the published levels until you load your settings there.</p>
+</section>
+
+<section id="trends">
+  <h2>Trends: which way is it moving?</h2>
+  <p>A small mark beside each Map marker, and a line on the Board ("rising 0.8 ft in 1 h"):</p>
+  <ul>
+    <li><span class="tag up">▲ rising</span> red triangle pointing up</li>
+    <li><span class="tag down">▼ falling</span> blue triangle pointing down</li>
+    <li><span class="tag">▬ steady</span> grey bar</li>
+  </ul>
+  <p>Tide and river gauges compare with an hour ago and count as steady within 0.1 ft. Wave buoys compare with three hours ago and count as steady within 1 ft.</p>
+  <p class="muted">A tide gauge follows the tide, so it rises for about six hours and then falls. To see whether the water is higher than the tide should be, read Surge.
+    NDBC buoys have no Trend, and a Station with no Reading in the last 24 hours (a Silent Station) shows none.</p>
+</section>
+
+<section id="graph">
+  <h2>Trend graph</h2>
+  <p>Press <b>Trend graph</b> on a Station to see its last 3 days of Readings (solid line). Tide gauges show the predicted tide ahead, and rivers the NWS forecast (dashed).
+    Colored lines are the flood levels in use, and the dashed vertical line is now.</p>
+  <p>Point at the line to read a value. <b>Readings as a table</b> lists one Reading per hour.</p>
+</section>
+
+<section id="settings">
+  <h2>Save and load settings</h2>
+  <ol>
+    <li>Press <b>Settings</b> in the header. It lists the levels you have set.</li>
+    <li><b>Save settings to a file</b> keeps your levels and view choices (Layout, text size, Compact, Silent Stations).</li>
+    <li>On another screen, such as the video wall, open Settings and press <b>Load settings from a file</b>.
+      Coastal Watch shows what the file holds and asks before replacing what is there.</li>
+  </ol>
+</section>
+</main>
+</body>
+</html>

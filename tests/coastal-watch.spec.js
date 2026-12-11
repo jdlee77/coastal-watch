@@ -1111,3 +1111,15 @@ test.describe("Trend graph", () => {
     await expect(page.locator("#levelsTitle")).toHaveText("Flood levels: Stonewall Bank");
   });
 });
+
+test.describe("Guide page", () => {
+  test("the footer links to a guide for Levels, Trends and Settings", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board");
+    await page.getByRole("link", { name: "Guide to Levels, Trends and Settings" }).click();
+    await expect(page.locator("h1")).toHaveText("Using Levels, Trends and Settings");
+    for (const id of ["levels", "trends", "graph", "settings"]) await expect(page.locator("#" + id)).toBeVisible();
+    await page.getByRole("link", { name: "← Coastal Watch" }).click();
+    await expect(page.locator("#areaName")).toHaveText("Oregon coast");
+  });
+});
