@@ -49,16 +49,20 @@ A predicted value for a Station at a future time, such as the next high tide or 
 _Avoid_: Prediction, outlook, projection
 
 **Threshold**:
-A published level that, when a Reading passes it, marks a condition worth attention (for example an NWS flood stage). Coastal Watch uses the operators' published levels and does not invent its own; a Station with no published level has no Threshold.
+A level that, when a Reading passes it, marks a condition worth attention (for example an NWS flood stage). Coastal Watch uses the operators' published levels and does not invent its own; a Station with no published level and no Local level has no Threshold.
 _Avoid_: Limit, alarm level, trigger
 
 **Threshold source**:
-The agency whose published level a Threshold is. **NWS** levels are set by the local NWS forecast office and drive its advisories and warnings; **NOAA** levels are derived by NOAA's National Ocean Service from one national formula. A tide gauge can have both; a Reading is shown against every source it has.
+The agency whose published level a Threshold is. **NWS** levels are set by the local NWS forecast office and drive its advisories and warnings; **NOAA** levels are derived by NOAA's National Ocean Service from one national formula. A tide gauge can have both; a Reading is shown against every source it has. **LOCAL** marks Local levels.
 _Avoid_: Flood level type, threshold provider
 
 **Sources differ**:
 A Reading that two Threshold sources put at different Threshold levels. The higher level is shown, named with its source, so the analyst can confirm with the forecast office which one it is working from.
 _Avoid_: Conflict, mismatch, disagreement
+
+**Local level**:
+A Threshold set by a viewer for one Station, kept in that viewer's browser. It replaces any published levels for that Station's Threshold level; the published levels stay listed as not used. Always marked LOCAL, and changing published levels needs a confirmation.
+_Avoid_: Custom threshold, override, user threshold
 
 **Threshold level**:
 One of the four NWS steps a Threshold can mark, in rising order: action, minor, moderate, major.
@@ -80,6 +84,14 @@ _Avoid_: Down, dead, out of service
 **Silent Station**:
 A Station with no Reading from the last 24 hours: it is Offline, or no Reading could be got from it at all. Silent Stations are hidden from the Board and the Map unless the viewer chooses to show them; a Stale Station is not silent.
 _Avoid_: No data (too close to the Area status "no current data"), dead, missing
+
+**Trend**:
+Whether a Station's Readings are rising, falling or steady: the latest Reading against the one closest to a look-back period earlier. Tide and river gauges look back 1 hour and are steady within 0.1 ft; wave buoys look back 3 hours and are steady within 1 ft. No Trend when there is no Reading between half and one and a half look-back periods earlier, and none for a Silent Station. A tide gauge's Trend mostly follows the tide.
+_Avoid_: Tendency, direction, rate
+
+**Trend graph**:
+A Station's Readings over the last 3 days, with the predicted tide or NWS forecast ahead and the Thresholds in use.
+_Avoid_: Hydrograph (an NWS product), chart
 
 ## Views
 
@@ -108,3 +120,7 @@ _Avoid_: Mobile mode, summary view
 **Station layer**:
 A published file listing an Area of responsibility's Stations, with each Station's location, Coastal area and links to its operator's page and live data, for adding to another mapping platform. It holds no Readings.
 _Avoid_: Data feed (the operators' sources are the feeds), export, dataset
+
+**Settings file**:
+A file a viewer saves from Settings holding their Local levels and view choices (Layout, text size, Compact, Silent Stations), to keep a copy or load them on another screen.
+_Avoid_: Profile, preset, configuration
