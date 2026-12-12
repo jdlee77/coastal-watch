@@ -93,6 +93,10 @@ _Avoid_: Tendency, direction, rate
 A Fresh or Stale Station at or above its minor flood level now ("at flood level"), or below it but with a next high tide or NWS forecast crest that reaches it ("may flood"). At flood level blinks on the Map (still and dashed when Stale) and every Station of concern is listed, worst first, in the banner at the top. Uses the levels in use, LOCAL ones included; a Silent Station is never listed. After NOAA's Inundation Dashboard, which blinks the pins of stations that may be flooding.
 _Avoid_: Area of concern (that is the Area of responsibility), alert, alarm
 
+**Demo mode**:
+A way of opening the page with made-up Readings and flood alerts, to show what it does (training, briefings). Entered with the Demo mode link or `#demo` in the web address. Every screen is marked DEMO, the page reads no real feed, and Demo Stations carry their own IDs so nothing set in a demo touches a real Station. Not for use as a stand-in for real conditions.
+_Avoid_: simulation, test mode, exercise (an exercise is a real drill with real feeds)
+
 **Tsunami inundation layer**:
 DOGAMI's planning map of the ground a modeled tsunami would flood, one earthquake scenario at a time (Cascadia XL1 by default). A Map switch, off by default, read as a picture from DOGAMI's statewide tsunami map service. It is a what-if map, not a forecast or a Reading, and it does not change a Station's color or Area status.
 _Avoid_: Flood map (no storm-surge or high-tide flood map exists for Oregon), evacuation zone (DOGAMI's separate product)

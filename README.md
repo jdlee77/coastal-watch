@@ -27,6 +27,12 @@ It is **not an official warning product**. For tsunami, follow the [National Tsu
 ### Stations of concern
 A Station at or above its minor flood level **blinks** on the Map (a ring in its flood-level color), and a banner at the top lists every one, worst first, with buttons to show it on the Map or the Board. The same banner lists Stations that are below minor flood level now but whose next high tide or NWS forecast crest reaches it ("may flood"). A Stale Station keeps the ring still and dashed. Press the banner to open or close it. This follows NOAA's [Inundation Dashboard](https://tidesandcurrents.noaa.gov/inundationdb/), which blinks the pins of stations that may be flooding. With reduced motion set on the device, the ring does not blink.
 
+### Loading, and when a server is down
+Each feed is read on its own and every Station is shown as soon as its server answers, so a slow or dead server leaves only its own Stations missing and the rest of the page loads. A feed that has not answered in 25 seconds is given up on (a Station list in 8), and a Station whose read fails at a later refresh keeps its last Reading, whose age shows it is old. A **Refreshing** notice sits in the middle of the screen while the page loads or refreshes.
+
+### Demo mode
+**Demo mode** (the link at the bottom of the page, or `#demo` added to the web address) fills the Oregon coast with made-up Readings and flood alerts that show every feature: flood levels, rising, falling and steady Trends, rapid rises, blinking Stations of concern, a Stale and a Silent Station, a Station with no flood level, Trend graphs, Local levels and NWS flood alert shading. Every screen carries a purple DEMO tag, the Board a DEMO MODE banner, and the page asks no real feed for anything. Demo Stations have their own IDs, so a Local level set in a demo never lands on a real Station. **Exit** returns to the real page.
+
 ### Tsunami inundation
 The **Tsunami inundation** switch on the Map (off until you turn it on) shades the area DOGAMI's planning maps show would be flooded by a chosen earthquake scenario: Cascadia XL1 (the default), XXL1, L1, M1 or SM1, or the Alaska distant quake. The maps come from Oregon DOGAMI's statewide tsunami map service. They show what *could* happen in a large event; they are not a forecast and do not change any Station's color. The choice is remembered on that device.
 

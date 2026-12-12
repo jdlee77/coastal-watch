@@ -215,6 +215,17 @@ dialog button.danger { border-color: var(--moderate); }
 body.compact .explain { display: none; }
 .err { color: var(--moderate); }
 .banner { margin: 12px 16px 0; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--minor); }
+#refreshing { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 3000; display: flex; align-items: center; gap: 12px;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; padding: 16px 26px; font-size: 1.15rem; font-weight: 700;
+  box-shadow: 0 6px 24px rgba(0,0,0,.45); pointer-events: none; }
+#refreshing[hidden] { display: none; }
+#refreshing .spin { width: 1.1em; height: 1.1em; border: 3px solid var(--line); border-top-color: var(--ink); border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #refreshing .spin { animation: none; } }
+.banner.demo { border: 2px solid #8a2be2; background: #8a2be222; }
+body.demo header { box-shadow: inset 0 -4px 0 #8a2be2; }
+.demoTag { background: #8a2be2; color: #fff; padding: 1px 8px; border-radius: 6px; }
+.banner.demo ul { margin: 6px 0 0; padding-left: 1.2em; }
 .banner.note { border-color: var(--line); color: var(--muted); }
 /* Compact view: one line per area, worst first */
 body.compact main { grid-template-columns: 1fr; gap: 6px; }
@@ -288,6 +299,7 @@ footer a { color: inherit; }
   </dl>
 </details>
 <div id="banner"></div>
+<div id="refreshing" role="status" aria-live="polite" hidden><span class="spin" aria-hidden="true"></span> <span id="refreshingText">Refreshing…</span></div>
 <div id="localNote"></div>
 <main id="areas"></main>
 <footer>
@@ -295,7 +307,7 @@ footer a { color: inherit; }
   Tide water levels are feet above MLLW; river levels are gage stage in feet. Times are local to the area, with the zone shown.
   Not an official warning product. For tsunami, follow the <a href="https://www.tsunami.gov/">National Tsunami Warning Center</a>.
   Background map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a>.
-  <p id="share"><b><a href="guide.html">Guide to Levels, Trends and Settings</a></b> · <b><a href="feeds.html">Data for your own map</a></b> (ArcGIS, QGIS and others) ·
+  <p id="share"><b><a href="guide.html">Guide to Levels, Trends and Settings</a></b> · <b><a href="feeds.html">Data for your own map</a></b> (ArcGIS, QGIS and others) · <b><a href="#" id="demoLink">Demo mode</a></b> (made-up data) ·
     Download these Stations: <a href="#" id="dlGeojson" download>GeoJSON</a> · <a href="#" id="dlCsv" download>CSV</a></p>
 </footer>
 </section>
@@ -363,6 +375,7 @@ footer a { color: inherit; }
 <script src="trend.js"></script>
 <script src="nws-alerts.js"></script>
 <script src="local-levels.js"></script>
+<script src="demo.js"></script>
 <script>
 "use strict";
 // ---- Domain rules (see CONTEXT.md) -------------------------------------
@@ -547,11 +560,14 @@ const nwpsSearch = b => `${NWPS_GAUGE.slice(0, -1)}?bbox.xmin=${b[0]}&bbox.ymin=
 // gauges, some under HG; their names say so ("Tide Gauge…", "(in MHHW)").
 const isRiverGauge = g => /^H[GP]/.test((g.pedts && g.pedts.observed) || "") &&
   !/\btide\b|\(in (MHHW|MLLW|MSL|NAVD)/i.test(g.name || "");
+// A station list that has not answered in 8 seconds is treated as missing for this refresh (the page says so and tries again),
+// so one slow operator cannot hold back the others.
+const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("no answer")), ms))]);
 async function discoverArea(bbox, name, wavesOk = true) {
   // Each network's station list is read on its own: if one fails, the others still show, and
   // the page says which network is missing (a missing network must not look like "no Stations here").
-  const [list, nwps, cdip] = await Promise.all([getJSON(COOPS_LIST).catch(() => null),
-    getJSON(nwpsSearch(bbox)).catch(() => null), cdipBuoys().catch(() => null)]);
+  const [list, nwps, cdip] = await Promise.all([within(getJSON(COOPS_LIST), 8000).catch(() => null),
+    within(getJSON(nwpsSearch(bbox)), 8000).catch(() => null), within(cdipBuoys(), 8000).catch(() => null)]);
   const missing = [!list && "coops", !nwps && "nwps", !cdip && "cdip", !wavesOk && "ndbc"].filter(Boolean);
   const inside = ((list && list.stations) || []).filter(st => inBox(bbox, st.lat, st.lng));
   // Tide gauges with no tidal datum are left out (ADR 0003): Great Lakes stations, and stations
@@ -1487,6 +1503,7 @@ $("levelsReset").onclick = () => {
 // Trend graph: the last 3 days of Readings, with what is expected next and the Thresholds in use.
 const HIST_DAYS = 3, H_MS = 3600e3;
 async function stationHistory(s) {
+  if (demoOn) return (demoState && demoState.history.get(s)) || null;
   const now = Date.now(), from = now - HIST_DAYS * 24 * H_MS;
   if (s.kind === "tide_gauge") {
     const id = s.station_id, b = ymd(new Date(from)), e = ymd(new Date(now + 864e5));
@@ -1680,16 +1697,24 @@ async function readAlerts(bbox) {
 }
 const BIG_AREA = 150; // above this many Stations, suggest a smaller area (the page still shows them all)
 let busy = false;
+// The Demo mode switch lives in the link (#demo), so a shared demo link opens as a demo and a normal link never does.
+const demoOn = /(^#|&)demo(&|$)/.test(location.hash);
+let demoState = null;
+const lastReadings = new Map(); // each Station's last good Reading, kept when a later read fails (its age shows it is old)
+const showRefreshing = on => { $("refreshing").hidden = !on; };
 async function refresh() {
   if (busy) return; busy = true;
   document.getElementById("updated").textContent = "Refreshing…";
+  showRefreshing(true);
   try {
     // The collected wave file also lists the NDBC buoys, so it is read before an area is discovered.
     let wavesOk = true;
-    try { wavesCache = await getJSON("data/waves.json"); } catch (e) { wavesCache = { stations: {} }; wavesOk = false; }
+    if (!demoOn) { try { wavesCache = await getJSON("data/waves.json"); } catch (e) { wavesCache = { stations: {} }; wavesOk = false; } }
     if (!def || (def.missing && def.missing.length)) { // a missing station list is tried again at each refresh
       const h = parseHash();
-      def = h.area ? await discoverArea(h.area, h.name, wavesOk) : await loadAreaDefinition();
+      def = demoOn ? await loadAreaDefinition() : h.area ? await discoverArea(h.area, h.name, wavesOk) : await loadAreaDefinition();
+      // Demo Stations get their own IDs, so nothing set in a demo (a Local level) lands on a real Station.
+      if (demoOn) for (const st of def.stations) { st.station_id = "demo-" + st.station_id; st.name = "Demo: " + st.name; }
       // Coastal areas are worked out once per area, not at every refresh (coastal-areas.js).
       def.coastalAreas = CoastalAreas.coastalAreas(def.stations, { rectangle: def.bbox, definition: def.definition });
       for (const a of def.coastalAreas) for (const st of a.own) st.area = a.name;
@@ -1697,28 +1722,65 @@ async function refresh() {
       document.getElementById("areaName").textContent = def.name;
     }
     const stations = def.stations;
-    const readings = new Map(await Promise.all(stations.map(async s => [s, await readStation(s)])));
-    await riverTrends(readings);
-    await readAlerts(def.bbox);
-    areas = def.coastalAreas.map(a => ({ name: a.name, order: a.order, items: [
-      ...a.own.map(s => ({ s, r: readings.get(s), nearby: false })),
-      ...a.nearby.map(s => ({ s, r: readings.get(s), nearby: true })),
-    ] }));
-    renderOffices(stations, readings);
-    // Which Coastal areas each alert covers: those with an own Station inside the alert's area.
-    for (const a of areas) a.alerts = alerts.filter(al => a.items.some(x => !x.nearby && NwsAlerts.covers(al, +x.s.lat, +x.s.lon)));
-    const n = def.leftOut || 0;
-    document.getElementById("banner").innerHTML = (n
-      ? `<div class="banner note" id="leftOut">${n} tide ${n === 1 ? "gauge is" : "gauges are"} left out: Great Lakes stations and stations with no tidal datum have no tide prediction or MLLW datum, so there is no Surge and no MLLW reading. River gauges and buoys there still show.</div>` : "") +
-      (alertsOk ? "" : `<div class="banner" data-missing="alerts">NWS flood alerts could not be loaded, so none are shown. That does not mean none are in effect: check <a href="https://www.weather.gov/">weather.gov</a>. The page tries again at the next refresh.</div>`) +
-      (def.missing || []).map(k => `<div class="banner" data-missing="${k}">${esc(MISSING[k])} could not be loaded, so they are missing from this view, not absent. The page tries again at the next refresh.</div>`).join("") +
-      (stations.length > BIG_AREA
-      ? `<div class="banner" id="bigArea">This area has ${stations.length} Stations, which is a lot to read and slow to refresh. A smaller area is easier to watch: use Choose area on the Map.</div>` : "");
-    document.getElementById("updated").innerHTML = `Refreshed ${esc(fmtTime.format(new Date()))}<span class="every"> · every 5 min</span>`;
-    render();
+    if (demoOn) demoState = Demo.scenario(stations, Date.now(), Trend);
+    // Each Station is read on its own and shown as soon as it answers, so a slow or dead server leaves
+    // only its own Stations missing; the rest of the page does not wait for it.
+    const readings = new Map(stations.map(s => [s, { t: null, level: null, error: "no answer yet" }]));
+    let timer = null;
+    const paint = () => {
+      timer = null;
+      areas = def.coastalAreas.map(a => ({ name: a.name, order: a.order, items: [
+        ...a.own.map(s => ({ s, r: readings.get(s), nearby: false })),
+        ...a.nearby.map(s => ({ s, r: readings.get(s), nearby: true })),
+      ] }));
+      renderOffices(stations, readings);
+      // Which Coastal areas each alert covers: those with an own Station inside the alert's area.
+      for (const a of areas) a.alerts = alerts.filter(al => a.items.some(x => !x.nearby && NwsAlerts.covers(al, +x.s.lat, +x.s.lon)));
+      const n = def.leftOut || 0;
+      document.getElementById("banner").innerHTML = (demoOn ? demoBanner() : "") + (n
+        ? `<div class="banner note" id="leftOut">${n} tide ${n === 1 ? "gauge is" : "gauges are"} left out: Great Lakes stations and stations with no tidal datum have no tide prediction or MLLW datum, so there is no Surge and no MLLW reading. River gauges and buoys there still show.</div>` : "") +
+        (alertsOk ? "" : `<div class="banner" data-missing="alerts">NWS flood alerts could not be loaded, so none are shown. That does not mean none are in effect: check <a href="https://www.weather.gov/">weather.gov</a>. The page tries again at the next refresh.</div>`) +
+        (def.missing || []).map(k => `<div class="banner" data-missing="${k}">${esc(MISSING[k])} could not be loaded, so they are missing from this view, not absent. The page tries again at the next refresh.</div>`).join("") +
+        (stations.length > BIG_AREA
+        ? `<div class="banner" id="bigArea">This area has ${stations.length} Stations, which is a lot to read and slow to refresh. A smaller area is easier to watch: use Choose area on the Map.</div>` : "");
+      render();
+    };
+    const soon = () => { if (!timer) timer = setTimeout(paint, 400); };
+    const alertsDone = demoOn
+      ? Promise.resolve().then(() => { alerts = NwsAlerts.floodAlerts(demoState.alerts, new Date()); alertsOk = true; })
+      : readAlerts(def.bbox);
+    alertsDone.then(soon);
+    const reads = stations.map(async s => {
+      const key = keyOf(s);
+      let r = demoOn ? { ...demoState.readings.get(s) } : await readStation(s);
+      if (demoOn && !r.error) r.display = ft(r.value);
+      const prev = lastReadings.get(key);
+      if (r.error && prev && !demoOn) r = { ...prev, carried: true }; // a failed read keeps the last good Reading, whose age shows
+      else if (!r.error) lastReadings.set(key, r);
+      readings.set(s, r);
+      soon();
+    });
+    await Promise.all(reads);
+    if (!demoOn) await riverTrends(readings);
+    await alertsDone;
+    if (timer) { clearTimeout(timer); timer = null; }
+    paint();
+    document.getElementById("updated").innerHTML = demoOn
+      ? `<b class="demoTag">DEMO</b><span class="every"> made-up data</span> <button type="button" class="linkbtn" id="demoExit">Exit</button>`
+      : `Refreshed ${esc(fmtTime.format(new Date()))}<span class="every"> · every 5 min</span>`;
   } catch (e) {
     document.getElementById("updated").innerHTML = `<span class="err">Refresh failed: ${esc(e.message)}</span>`;
-  } finally { busy = false; }
+  } finally { busy = false; showRefreshing(false); }
+}
+// The banner shown on every screen of a demo: nothing in it may pass for a real Reading.
+function demoBanner() {
+  return `<div class="banner demo" id="demoBanner" role="note"><b>DEMO MODE.</b> Every Reading and alert here is made up, to show what the page does. Nothing on this screen is real.
+    <button type="button" class="linkbtn" data-demo-exit>Exit demo</button>
+    <details><summary>What to look at</summary><ul>
+      <li><b>Board:</b> the Coastal areas are sorted worst first; the colored tags are flood levels, and <b>LOCAL</b>, <b>stale</b> and <b>Silent</b> show up here too.</li>
+      <li><b>Map:</b> triangles show the Trend (up, down, steady). The big dark-red pulsing ones are a rapid rise. Blinking rings are Stations of concern, and the shaded areas are NWS flood alerts.</li>
+      <li>Press a Station, then <b>Trend graph</b> for 3 days, or <b>Levels</b> to set your own flood levels (with a warning when you change published ones).</li>
+      <li><b>Settings</b> saves and loads your levels. The <b>Tsunami inundation</b> switch on the Map is real DOGAMI data.</li></ul></details></div>`;
 }
 
 function setCompact(on) {
@@ -1738,6 +1800,7 @@ function parseHash() {
   const out = {};
   for (const part of location.hash.replace(/^#/, "").split("&").filter(Boolean)) {
     if (LAYOUTS.includes(part)) out.layout = part;
+    if (part === "demo") out.demo = true;
     const m = part.match(/^text=(\w+)$/); if (m && TEXTS.includes(m[1])) out.text = m[1];
     // Area of responsibility: area=west,south,east,north in decimal degrees, and an optional name.
     const a = part.match(/^area=(.+)$/);
@@ -1753,7 +1816,7 @@ let textSize = "normal";
 function writeHash() {
   const cur = parseHash();
   const h = "#" + layout + (textSize !== "normal" ? "&text=" + textSize : "")
-          + (cur.area ? "&area=" + cur.area.join(",") : "") + (cur.area && cur.name ? "&name=" + encodeURIComponent(cur.name) : "");
+          + (cur.demo ? "&demo" : "") + (cur.area ? "&area=" + cur.area.join(",") : "") + (cur.area && cur.name ? "&name=" + encodeURIComponent(cur.name) : "");
   if (location.hash !== h) history.replaceState(null, "", h);
 }
 function syncControls() {
@@ -1833,6 +1896,14 @@ document.getElementById("silentToggle").onclick = () => {
   if (areas.length) render();
 };
 document.getElementById("refresh").onclick = refresh;
+// Demo mode is entered and left by changing the link and reloading, so a demo never mixes with real data.
+$("demoLink").onclick = e => { e.preventDefault(); location.hash = demoOn ? location.hash : location.hash.replace(/^#?/, "#") + "&demo"; location.reload(); };
+document.addEventListener("click", e => {
+  if (!e.target.closest("#demoExit, [data-demo-exit]")) return;
+  location.hash = location.hash.replace(/&demo(?=&|$)/, "").replace(/^#demo&?/, "#");
+  location.reload();
+});
+if (demoOn) { document.title = "DEMO · " + document.title; document.body.classList.add("demo"); }
 loadLocalLevels();
 compact = recall("cw-compact") === "1";
 showSilent = recall("cw-silent") === "1";
