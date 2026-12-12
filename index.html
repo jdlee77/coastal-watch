@@ -409,13 +409,16 @@ const ft = v => v == null ? "–" : v.toFixed(1) + " ft";
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 // ---- Data fetching -----------------------------------------------------
+// A feed that does not answer in 25 seconds is given up on, so one slow server cannot hold the whole page on "Refreshing…".
+const FEED_TIMEOUT_MS = Number(new URLSearchParams(location.search).get("feedtimeout")) || 25000; // ?feedtimeout=1500 is for tests
+const feed = url => fetch(url, { cache: "no-store", signal: AbortSignal.timeout(FEED_TIMEOUT_MS) });
 async function getJSON(url) {
-  const r = await fetch(url, { cache: "no-store" });
+  const r = await feed(url);
   if (!r.ok) throw new Error(r.status + " " + r.statusText);
   return r.json();
 }
 async function getText(url) {
-  const r = await fetch(url, { cache: "no-store" });
+  const r = await feed(url);
   if (!r.ok) throw new Error(r.status + " " + r.statusText);
   return r.text();
 }
@@ -503,7 +506,7 @@ const AREA_DEFINITION = "data/areas/oregon.json";
 let def = null;
 async function loadAreaDefinition() {
   const d = await getJSON(AREA_DEFINITION);
-  const text = await (await fetch(d.stations, { cache: "no-store" })).text();
+  const text = await (await feed(d.stations)).text();
   const [head, ...lines] = text.trim().split(/\r?\n/);
   const cols = head.split(",");
   // Station lists have no quoted fields; keep it that way (no commas inside values).

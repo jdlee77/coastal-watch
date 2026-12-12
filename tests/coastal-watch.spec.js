@@ -1483,3 +1483,14 @@ test.describe("Tsunami inundation layer", () => {
     await expect(page.locator(".leaflet-tsunami-pane img")).toHaveCount(0);
   });
 });
+
+test.describe("A feed that never answers", () => {
+  test("is given up on, so the page still loads", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await page.route(/thredds\.cdip\.ucsd\.edu.*latest_3day/, () => {}); // never answers, as CDIP's server did when it timed out
+    await page.goto("/?feedtimeout=1500#board");
+    await expect(page.locator("#updated")).toContainText("Refreshed", { timeout: 10000 });
+    await expect(page.locator(".cw-marker, .st").first()).toBeAttached();
+  });
+});
