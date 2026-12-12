@@ -1583,12 +1583,14 @@ test.describe("Demo mode", () => {
     await expect(page.locator("header .demoTag")).toHaveCount(0);
   });
 
-  test("the Demo mode link in the footer enters it, and Exit leaves it for the real page", async ({ page }) => {
+  test("the Demo mode button in Settings enters it, and Exit leaves it for the real page", async ({ page }) => {
     await page.setViewportSize(DESK);
     await widerFont(page);
     await open(page, "#board");
     await expect(page.locator("#demoBanner")).toHaveCount(0);
-    await page.locator("#demoLink").click();
+    await page.locator("#settingsOpen").click();
+    await expect(page.locator("#share")).not.toContainText("Demo mode");
+    await page.locator("#demoToggle").click();
     await expect(page.locator("header .demoTag")).toBeVisible();
     await expect(page).toHaveURL(/#board&demo/);
     await page.locator("#demoExit").click();

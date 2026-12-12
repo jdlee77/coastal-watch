@@ -308,7 +308,7 @@ footer a { color: inherit; }
   Tide water levels are feet above MLLW; river levels are gage stage in feet. Times are local to the area, with the zone shown.
   Not an official warning product. For tsunami, follow the <a href="https://www.tsunami.gov/">National Tsunami Warning Center</a>.
   Background map: <a href="https://www.usgs.gov/programs/national-geospatial-program/national-map">USGS The National Map</a>.
-  <p id="share"><b><a href="guide.html">Guide to Levels, Trends and Settings</a></b> · <b><a href="feeds.html">Data for your own map</a></b> (ArcGIS, QGIS and others) · <b><a href="#" id="demoLink">Demo mode</a></b> (made-up data) ·
+  <p id="share"><b><a href="guide.html">Guide to Levels, Trends and Settings</a></b> · <b><a href="feeds.html">Data for your own map</a></b> (ArcGIS, QGIS and others) ·
     Download these Stations: <a href="#" id="dlGeojson" download>GeoJSON</a> · <a href="#" id="dlCsv" download>CSV</a></p>
 </footer>
 </section>
@@ -366,6 +366,9 @@ footer a { color: inherit; }
       <label><button type="button" id="loadSettingsBtn">Load settings from a file</button>
         <input type="file" id="loadSettings" accept=".json,application/json" hidden></label></div>
     <div class="err" id="settingsProblem" role="alert"></div>
+    <h3>Demo mode</h3>
+    <p class="muted" id="demoText">Fills the coast with made-up Readings and flood alerts that show every feature, for training and briefings. Nothing in a demo is real, and no real feed is read.</p>
+    <div class="row"><button type="button" id="demoToggle">Start demo mode</button></div>
     <div class="warnbox" id="loadConfirm" hidden><b>Load these settings?</b>
       <span id="loadText"></span>
       <div class="row"><button type="button" class="primary" id="loadYes">Load them</button>
@@ -1898,7 +1901,11 @@ document.getElementById("silentToggle").onclick = () => {
 };
 document.getElementById("refresh").onclick = refresh;
 // Demo mode is entered and left by changing the link and reloading, so a demo never mixes with real data.
-$("demoLink").onclick = e => { e.preventDefault(); location.hash = demoOn ? location.hash : location.hash.replace(/^#?/, "#") + "&demo"; location.reload(); };
+$("demoToggle").textContent = demoOn ? "Exit demo mode" : "Start demo mode";
+$("demoToggle").onclick = () => {
+  location.hash = demoOn ? location.hash.replace(/&demo(?=&|$)/, "").replace(/^#demo&?/, "#") : location.hash.replace(/^#?/, "#") + "&demo";
+  location.reload();
+};
 document.addEventListener("click", e => {
   if (!e.target.closest("#demoExit, [data-demo-exit]")) return;
   location.hash = location.hash.replace(/&demo(?=&|$)/, "").replace(/^#demo&?/, "#");
