@@ -94,7 +94,7 @@ A Fresh or Stale Station at or above its minor flood level now ("at flood level"
 _Avoid_: Area of concern (that is the Area of responsibility), alert, alarm
 
 **Demo mode**:
-A way of opening the page with made-up Readings and flood alerts, to show what it does (training, briefings). Entered with the Demo mode link or `#demo` in the web address. Every screen is marked DEMO, the page reads no real feed, and Demo Stations carry their own IDs so nothing set in a demo touches a real Station. Not for use as a stand-in for real conditions.
+A way of opening the page with made-up Readings and flood alerts, to show what it does (training, briefings). Entered with the button in Settings or `#demo` in the web address. Every screen is marked DEMO, the page reads no real feed, and Demo Stations carry their own IDs so nothing set in a demo touches a real Station. Not for use as a stand-in for real conditions.
 _Avoid_: simulation, test mode, exercise (an exercise is a real drill with real feeds)
 
 **Tsunami inundation layer**:
