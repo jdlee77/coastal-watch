@@ -1483,3 +1483,117 @@ test.describe("Tsunami inundation layer", () => {
     await expect(page.locator(".leaflet-tsunami-pane img")).toHaveCount(0);
   });
 });
+
+test.describe("A feed that never answers", () => {
+  test("is given up on, so the page still loads", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await page.route(/thredds\.cdip\.ucsd\.edu.*latest_3day/, () => {}); // never answers, as CDIP's server did when it timed out
+    await page.goto("/?feedtimeout=1500#board");
+    await expect(page.locator("#updated")).toContainText("Refreshed", { timeout: 10000 });
+    await expect(page.locator(".cw-marker, .st").first()).toBeAttached();
+  });
+});
+
+test.describe("Refreshing notice and partial loading", () => {
+  test("the Refreshing notice is in the middle of the screen while the page loads, then goes away", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await page.route(/api\.tidesandcurrents\.noaa\.gov.*datagetter/, async r => { await new Promise(f => setTimeout(f, 1500)); r.fallback(); });
+    await page.goto("/#board");
+    const box = page.locator("#refreshing");
+    await expect(box).toBeVisible();
+    await expect(box).toContainText("Refreshing");
+    const b = await box.boundingBox(), v = page.viewportSize();
+    expect(Math.abs(b.x + b.width / 2 - v.width / 2)).toBeLessThan(3);
+    expect(Math.abs(b.y + b.height / 2 - v.height / 2)).toBeLessThan(3);
+    await expect(page.locator("#updated")).toContainText("Refreshed", { timeout: 10000 });
+    await expect(box).toBeHidden();
+  });
+
+  test("Stations whose server answers show up while another server is still silent", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await page.route(/api\.tidesandcurrents\.noaa\.gov.*datagetter/, () => {}); // the tide gauges never answer
+    await page.goto("/?feedtimeout=6000#board");
+    await expect(card(page, "USGS:14301500")).toBeVisible({ timeout: 4000 });       // a river gauge is already shown
+    await expect(page.locator("#updated")).toContainText("Refreshing");           // the refresh is still going
+    await expect(page.locator("#updated")).toContainText("Refreshed", { timeout: 15000 });
+  });
+
+  test("a Station whose server fails at a later refresh keeps its last Reading, with its age", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board");
+    await expect(card(page, "USGS:14301500")).toContainText("ft");
+    await page.route(/api\.water\.noaa\.gov\/nwps\/v1\/gauges\/TLMO3/, r => r.abort());
+    await page.locator("#refresh").click();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(card(page, "USGS:14301500")).toContainText("ft");
+  });
+});
+
+test.describe("Demo mode", () => {
+  const openDemo = async (page, hash) => { await useFixtures(page); await page.goto("/" + hash); await expect(page.locator("header .demoTag")).toBeVisible(); await expect(page.locator("#refreshing")).toBeHidden(); };
+  const real = /api\.tidesandcurrents|api\.water\.noaa|api\.waterdata\.usgs|thredds\.cdip|mapservices\.weather/;
+
+  test("shows a banner and a DEMO tag on every screen, asks no real feed for anything, and uses its own Station IDs", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const asked = [];
+    page.on("request", r => real.test(r.url()) && asked.push(r.url()));
+    await openDemo(page, "#board&demo");
+    await expect(page.locator("#demoBanner")).toContainText("Every Reading and alert here is made up");
+    await expect(page.locator("header .demoTag")).toHaveText("DEMO");
+    await expect(page).toHaveTitle(/^DEMO/);
+    await expect(page.locator("h2, .area h2").first()).toBeVisible();
+    expect(asked).toEqual([]);
+    await page.locator("#layout, body").first().waitFor();
+    for (const l of ["#map&demo", "#split&demo"]) { await page.evaluate(h => { location.hash = h; location.reload(); }, l); await expect(page.locator("header .demoTag")).toBeVisible(); }
+    const keys = await page.locator(".cw-marker").evaluateAll(ms => ms.map(m => m.dataset.station));
+    expect(keys.length).toBeGreaterThan(10);
+    for (const k of keys) expect(k).toContain(":demo-");
+  });
+
+  test("shows the features: rapid rises, blinking rings, flood alerts, a stale and a Silent Station, rising and falling", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await openDemo(page, "#map&demo");
+    expect(await page.locator('.cw-marker[data-rapid="true"], .cw-marker [data-rapid="true"]').count()).toBeGreaterThanOrEqual(2);
+    expect(await page.locator(".cw-marker .halo").count()).toBeGreaterThanOrEqual(3);
+    await expect(page.locator("path.cw-alert-area")).toHaveCount(2);
+    await expect(page.locator("#alertsLabel")).toHaveText("NWS flood alerts (2)");
+    const dirs = await page.locator("[data-trend-dir]").evaluateAll(es => [...new Set(es.map(e => e.dataset.trendDir))].sort());
+    expect(dirs).toEqual(expect.arrayContaining(["down", "steady", "up"]));
+    await expect(page.locator("#silentToggle")).toContainText("Silent (");
+    await expect(page.locator("#concern summary")).toContainText("Stations of concern");
+  });
+
+  test("a Trend graph opens for a demo Station", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await openDemo(page, "#board&demo");
+    await page.locator("button", { hasText: "Trend graph" }).first().click();
+    await expect(page.locator("#trendDialog")).toBeVisible();
+    await expect(page.locator("#trendChart svg")).toBeVisible();
+  });
+
+  test("in a demo the menu bar still fits on one row, with the Exit button reachable, even with a wider font", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await widerFont(page);
+    await openDemo(page, "#board&demo");
+    expect(await page.locator("header").evaluate(e => e.getBoundingClientRect().height)).toBeLessThan(60);
+    await page.locator("#demoExit").click({ timeout: 3000 });
+    await expect(page.locator("header .demoTag")).toHaveCount(0);
+  });
+
+  test("the Demo mode link in the footer enters it, and Exit leaves it for the real page", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await widerFont(page);
+    await open(page, "#board");
+    await expect(page.locator("#demoBanner")).toHaveCount(0);
+    await page.locator("#demoLink").click();
+    await expect(page.locator("header .demoTag")).toBeVisible();
+    await expect(page).toHaveURL(/#board&demo/);
+    await page.locator("#demoExit").click();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator("header .demoTag")).toHaveCount(0);
+    await expect(page).not.toHaveURL(/demo/);
+  });
+});
