@@ -246,6 +246,7 @@ footer a { color: inherit; }
 <header>
   <h1>Coastal Watch <span class="kind" id="areaName"></span></h1>
   <span class="updated" id="updated">Loading…</span>
+  <button type="button" class="linkbtn" id="demoExit" hidden>Exit demo</button>
   <span class="spacer"></span>
   <span class="group" id="layoutGroup" role="group" aria-label="Layout">
     <button type="button" data-layout="board" aria-pressed="false">Board</button>
@@ -1766,7 +1767,7 @@ async function refresh() {
     if (timer) { clearTimeout(timer); timer = null; }
     paint();
     document.getElementById("updated").innerHTML = demoOn
-      ? `<b class="demoTag">DEMO</b><span class="every"> made-up data</span> <button type="button" class="linkbtn" id="demoExit">Exit</button>`
+      ? `<b class="demoTag">DEMO</b><span class="every"> made-up data</span>`
       : `Refreshed ${esc(fmtTime.format(new Date()))}<span class="every"> · every 5 min</span>`;
   } catch (e) {
     document.getElementById("updated").innerHTML = `<span class="err">Refresh failed: ${esc(e.message)}</span>`;
@@ -1903,7 +1904,7 @@ document.addEventListener("click", e => {
   location.hash = location.hash.replace(/&demo(?=&|$)/, "").replace(/^#demo&?/, "#");
   location.reload();
 });
-if (demoOn) { document.title = "DEMO · " + document.title; document.body.classList.add("demo"); }
+if (demoOn) { $("demoExit").hidden = false; document.title = "DEMO · " + document.title; document.body.classList.add("demo"); }
 loadLocalLevels();
 compact = recall("cw-compact") === "1";
 showSilent = recall("cw-silent") === "1";

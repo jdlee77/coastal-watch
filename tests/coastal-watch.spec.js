@@ -1574,8 +1574,18 @@ test.describe("Demo mode", () => {
     await expect(page.locator("#trendChart svg")).toBeVisible();
   });
 
+  test("in a demo the menu bar still fits on one row, with the Exit button reachable, even with a wider font", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await widerFont(page);
+    await openDemo(page, "#board&demo");
+    expect(await page.locator("header").evaluate(e => e.getBoundingClientRect().height)).toBeLessThan(60);
+    await page.locator("#demoExit").click({ timeout: 3000 });
+    await expect(page.locator("header .demoTag")).toHaveCount(0);
+  });
+
   test("the Demo mode link in the footer enters it, and Exit leaves it for the real page", async ({ page }) => {
     await page.setViewportSize(DESK);
+    await widerFont(page);
     await open(page, "#board");
     await expect(page.locator("#demoBanner")).toHaveCount(0);
     await page.locator("#demoLink").click();
