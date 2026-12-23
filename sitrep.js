@@ -49,6 +49,16 @@
     return d;
   }
 
+  function Sitrep_clipSegment(x1, y1, x2, y2) {
+    let t0 = 0, t1 = 1; const dx = x2 - x1, dy = y2 - y1;
+    for (const [p, q] of [[-dx, x1], [dx, 1 - x1], [-dy, y1], [dy, 1 - y1]]) {
+      if (p === 0) { if (q < 0) return null; continue; }
+      const r = q / p;
+      if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+    }
+    return [x1 + t0 * dx, y1 + t0 * dy, x1 + t1 * dx, y1 + t1 * dy];
+  }
+
   function run(jsPDF, data, options, pageOf) {
     const o = { detail: "table", ...(options || {}) };
     const show = { ...FULL, ...((options && options.show) || {}) };
@@ -252,6 +262,9 @@
       y += 10; rule();
     }
 
+    // The part of a segment inside the unit square (Liang-Barsky), or null when none of it is.
+    function clipSegment(x1, y1, x2, y2) { return Sitrep_clipSegment(x1, y1, x2, y2); }
+
     // The overview map: the base picture, the area's outlines, the other Stations as small dots and the Stations of concern as numbered
     // markers colored by level. The markers jump to the Station's block in full detail.
     function overview(m) {
@@ -262,11 +275,14 @@
       if (m.image) doc.addImage(m.image, "JPEG", x0, y0, W, h);
       else { doc.setFillColor(...rgb("#eef1f4")); doc.rect(x0, y0, W, h, "F"); font("italic", 9, GREY); doc.text("The base map could not be loaded. Stations are placed by position only.", x0 + 8, y0 + 14); }
       doc.setDrawColor(...rgb("#999999")); doc.setLineWidth(0.5); doc.rect(x0, y0, W, h);
-      // The outlines may run past the picture: they are clipped to it.
-      doc.saveGraphicsState(); doc.rect(x0, y0, W, h, "n"); doc.clip(); doc.discardPath();
+      // The outlines may run past the picture. Each piece is cut at the picture's edge here, in the lines themselves, rather than with a
+      // clipping path in the PDF: some PDF viewers ignore clipping and would draw the lines across the page.
       doc.setDrawColor(...rgb("#5b4b8a")); doc.setLineWidth(1); doc.setLineDash([4, 3], 0);
-      for (const ring of m.outlines || []) for (let i = 1; i < ring.length; i++) doc.line(X(ring[i - 1][0]), Y(ring[i - 1][1]), X(ring[i][0]), Y(ring[i][1]));
-      doc.setLineDash([], 0); doc.restoreGraphicsState();
+      for (const ring of m.outlines || []) for (let i = 1; i < ring.length; i++) {
+        const c = clipSegment(ring[i - 1][0], ring[i - 1][1], ring[i][0], ring[i][1]);
+        if (c) doc.line(X(c[0]), Y(c[1]), X(c[2]), Y(c[3]));
+      }
+      doc.setLineDash([], 0);
       doc.setFillColor(...rgb("#666666"));
       for (const d of m.others || []) doc.circle(X(d.fx), Y(d.fy), 1.8, "F");
       for (const k of m.markers || []) {
@@ -336,7 +352,7 @@
     return { doc, marks };
   }
 
-  const api = { build, clean };
+  const api = { build, clean, clipSegment: Sitrep_clipSegment };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Sitrep = api;
 })(this);

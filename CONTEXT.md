@@ -162,3 +162,7 @@ _Avoid_: Data feed (the operators' sources are the feeds), export, dataset
 **Settings file**:
 A file a viewer saves from Settings holding their Local levels and view choices (Layout, text size, Compact, Silent Stations), to keep a copy or load them on another screen.
 _Avoid_: Profile, preset, configuration
+
+**Shaded area popup**:
+What a click on the Map shows when it lands on shaded layers (NWS flood alerts, heavy-rain outlook, tsunami inundation, chosen counties): every layer that covers the point, only for layers switched on. A Station's popup carries the same list as "Also here", because the Station sits above the shaded areas and takes the click.
+_Avoid_: tooltip, identify

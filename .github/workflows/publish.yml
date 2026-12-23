@@ -41,7 +41,7 @@ jobs:
       - name: Build site folder
         run: |
           mkdir -p site/data
-          cp index.html feeds.html guide.html coastal-areas.js county-area.js trend.js local-levels.js nws-alerts.js demo.js ar.js sitrep.js site/
+          cp index.html feeds.html guide.html coastal-areas.js county-area.js trend.js local-levels.js nws-alerts.js demo.js ar.js point-info.js sitrep.js site/
           cp -r vendor site/
           cp data/sensors.csv site/data/
           cp -r data/areas site/data/
