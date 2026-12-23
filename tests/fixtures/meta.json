@@ -1,11 +1,12 @@
 {
- "recorded": "2026-11-25T20:26:21.585Z",
- "note": "Live responses recorded for tests",
- "moments": {
-  "tampa": "2026-11-25T21:37:31.496Z",
-  "gulf": "2026-11-25T21:37:37.142Z",
-  "florida": "2026-11-25T21:49:20.642Z",
-  "duluth": "2026-11-25T22:07:29.717Z"
- },
- "note_nws_alerts": "nws-alerts.json is made up: the NWS had no flood alert in Oregon to record. Its properties are shaped like the map service's real answer."
+  "recorded": "2026-11-25T20:26:21.585Z",
+  "note": "Live responses recorded for tests",
+  "moments": {
+    "tampa": "2026-11-25T21:37:31.496Z",
+    "gulf": "2026-11-25T21:37:37.142Z",
+    "florida": "2026-11-25T21:49:20.642Z",
+    "duluth": "2026-11-25T22:07:29.717Z"
+  },
+  "note_nws_alerts": "nws-alerts.json is made up: the NWS had no flood alert in Oregon to record. Its properties are shaped like the map service's real answer.",
+  "note_ero_and_ar_outlook": "wpc-ero-day1..5.json are real answers of the NWS Excessive Rainfall Outlook map service for the Oregon coast, recorded 2026-12-23 (days 3 to 5 had no polygon). cw3e-ar-outlook.json is the real CW3E AR Outlook feed of the same day with each post's text cut to 3000 characters. The tests freeze the clock on 2026-11-25, so the dates in these two files are later than the page's 'now'; nothing in the page expires them."
 }

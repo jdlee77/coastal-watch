@@ -39,8 +39,8 @@ h1 { font-size: 1.25rem; margin: 0; }
   header > * { flex-shrink: 0; } header > .updated { flex-shrink: 1; }
 }
 @media (min-width: 900px) and (max-width: 1250px) {
-  header { padding: 8px 10px; }
-  header button, header select { padding: 4px 8px; font-size: .9rem; }
+  header { padding: 8px 10px; gap: 8px 6px; }
+  header button, header select { padding: 4px 7px; font-size: .9rem; }
   h1 { font-size: 1.1rem; }
   header .lbl, header .every { display: none; }
 }
@@ -168,6 +168,19 @@ body.compact .silent-note:not(.only) { display: none; }
 .cw-alerts { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: .85rem;
              box-shadow: 0 1px 4px rgba(0,0,0,.3); }
 .cw-alerts label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+#sitrepDialog .opt { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; }
+#sitrepDialog .opt input[type=text] { width: 100%; font: inherit; padding: 6px 8px; margin-top: 4px; }
+#sitrepDialog label.opt:has(input[type=text]) { flex-direction: column; gap: 0; }
+#sitrepDialog fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 4px 12px 8px; }
+#sitrepDialog fieldset:disabled { opacity: .45; }
+.cw-ar { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: .85rem; box-shadow: 0 1px 4px rgba(0,0,0,.3); max-width: 15rem; }
+.cw-ar label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
+.cw-ar select { margin-top: 4px; width: 100%; font: inherit; }
+.cw-ar .note { margin-top: 4px; font-size: .75rem; color: var(--muted); }
+.cw-ar .swatch { border-color: #e69800; background: linear-gradient(135deg, #38a800 0 33%, #fffe00 33% 66%, #f50000 66%); }
+#arDialog table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+#arDialog td, #arDialog th { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+#arDialog blockquote { margin: 6px 0; padding: 4px 12px; border-left: 3px solid var(--line); color: var(--ink); }
 .cw-tsunami { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: .85rem; box-shadow: 0 1px 4px rgba(0,0,0,.3); max-width: 15rem; }
 .cw-tsunami label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .cw-tsunami select { margin-top: 4px; width: 100%; font: inherit; }
@@ -257,9 +270,10 @@ footer a { color: inherit; }
   <label><span class="lbl">Text</span> <select id="textsize" aria-label="Text size">
     <option value="normal">Normal</option><option value="l">Large</option><option value="xl">Extra large</option>
   </select></label>
-  <button id="refresh" type="button">Refresh now</button>
+  <button id="refresh" type="button" aria-label="Refresh now">Refresh<span class="lbl"> now</span></button>
   <button id="compact" type="button" aria-pressed="false">Compact</button>
   <button id="silentToggle" type="button" aria-pressed="false" title="Show or hide Silent Stations: no Reading in the last 24 hours">Silent (0)</button>
+  <button id="sitrepOpen" type="button" title="A PDF report on the Stations of concern">Sitrep</button>
   <button id="settingsOpen" type="button" title="Levels set here, and saving or loading settings">Settings</button>
 </header>
 <div class="note" id="note" role="status"></div>
@@ -349,6 +363,40 @@ footer a { color: inherit; }
     <details id="trendTable"><summary>Readings as a table</summary><div></div></details>
   </div>
 </dialog>
+<dialog id="arDialog" aria-labelledby="arTitle">
+  <div class="dhead"><h2 id="arTitle">Atmospheric river and heavy rain</h2><button type="button" data-close>Close</button></div>
+  <div class="dbody" id="arBody"></div>
+</dialog>
+<dialog id="sitrepDialog" aria-labelledby="sitrepTitle">
+  <div class="dhead"><h2 id="sitrepTitle">Sitrep (PDF report)</h2><button type="button" data-close>Close</button></div>
+  <div class="dbody">
+    <p class="muted">A situation report on the Stations of concern, as they are on screen now, to save, print or send for further analysis. Every source in it is a link.</p>
+    <h3>Stations to include</h3>
+    <label class="opt"><input type="checkbox" id="srFlooding" checked> At or above minor flood level now</label>
+    <label class="opt"><input type="checkbox" id="srPossible" checked> Below it now, but forecast to reach it</label>
+    <h3>How much detail</h3>
+    <label class="opt"><input type="radio" name="srDetail" value="overview"> <span><b>High level:</b> one or two pages with the counts, the status of each Coastal area, the NWS flood alerts and the heavy-rain outlook</span></label>
+    <label class="opt"><input type="radio" name="srDetail" value="table" checked> <span><b>Overview and a table</b> with one row for each Station</span></label>
+    <label class="opt"><input type="radio" name="srDetail" value="full"> <span><b>Full detail:</b> a block for each Station</span></label>
+    <h3>Include</h3>
+    <div id="srShow">
+      <label class="opt"><input type="checkbox" data-sr="areas" checked> Status of each Coastal area</label>
+      <label class="opt"><input type="checkbox" data-sr="alerts" checked> NWS flood alerts</label>
+      <label class="opt"><input type="checkbox" data-sr="ar" checked> Atmospheric river and heavy-rain outlook</label>
+      <fieldset id="srFine"><legend>For each Station (full detail only)</legend>
+        <label class="opt"><input type="checkbox" data-sr="levels" checked> Flood levels and where they come from</label>
+        <label class="opt"><input type="checkbox" data-sr="trend" checked> Trend and rapid rise</label>
+        <label class="opt"><input type="checkbox" data-sr="forecast" checked> Forecast (next high tide or crest)</label>
+        <label class="opt"><input type="checkbox" data-sr="chart" checked> Chart of the last 3 days</label>
+        <label class="opt"><input type="checkbox" data-sr="links" checked> Links to the Station's sources</label></fieldset>
+    </div>
+    <h3>Notes</h3>
+    <label class="opt"><span>Printed at the top (for example who it is for, or the briefing time)</span>
+      <input type="text" id="srNote" maxlength="200" autocomplete="off"></label>
+    <div class="row"><button type="button" class="primary" id="srCreate">Create PDF</button>
+      <span id="srStatus" role="status" aria-live="polite" class="muted"></span></div>
+  </div>
+</dialog>
 <dialog id="settingsDialog" aria-labelledby="settingsTitle">
   <div class="dhead"><h2 id="settingsTitle">Settings</h2><button type="button" data-close>Close</button></div>
   <div class="dbody">
@@ -380,6 +428,8 @@ footer a { color: inherit; }
 <script src="nws-alerts.js"></script>
 <script src="local-levels.js"></script>
 <script src="demo.js"></script>
+<script src="ar.js"></script>
+<script src="sitrep.js"></script>
 <script>
 "use strict";
 // ---- Domain rules (see CONTEXT.md) -------------------------------------
@@ -1153,6 +1203,24 @@ function ensureMap() {
   };
   tsuCtl.addTo(map);
   drawTsunami();
+  map.createPane("arPane").style.zIndex = 330; // under the tsunami and alert areas
+  const arCtl = L.control({ position: "topright" });
+  arCtl.onAdd = () => {
+    const d = L.DomUtil.create("div", "cw-ar");
+    d.innerHTML = '<label><input type="checkbox" id="showAr"> <span class="swatch"></span> Atmospheric river · heavy rain</label>' +
+      '<div id="arMore" hidden><select id="arDay" aria-label="Forecast day">' +
+      [1, 2, 3, 4, 5].map(n => `<option value="${n}">Heavy-rain outlook, day ${n}${n === 1 ? " (today)" : ""}</option>`).join("") + '</select>' +
+      '<div class="note" id="arStatus"></div><button type="button" class="linkbtn" id="arOpen">AR outlook and links</button></div>';
+    L.DomEvent.disableClickPropagation(d);
+    const box = d.querySelector("#showAr"), sel = d.querySelector("select");
+    box.checked = showAr; sel.value = arDay; d.querySelector("#arMore").hidden = !showAr;
+    box.onchange = () => { showAr = box.checked; store("cw-ar", showAr ? "1" : "0"); d.querySelector("#arMore").hidden = !showAr; drawEro(); };
+    sel.onchange = () => { arDay = sel.value; store("cw-ar-day", arDay); drawEro(); };
+    d.querySelector("#arOpen").onclick = openAr;
+    return d;
+  };
+  arCtl.addTo(map);
+  drawEro();
   return map;
 }
 
@@ -1233,6 +1301,7 @@ function mapLegend() {
     ${row(shapeSVG("tide_gauge", "normal", "stale", false, px), "stale (dashed outline)")}
     ${row(shapeSVG("tide_gauge", "offline", "offline", false, px), "offline / no current data (grey)")}
     ${row(shapeSVG("tide_gauge", "minor", "fresh", true, px), "sources differ (orange ring)")}
+    <div class="row"><span class="swatch" style="border-color:#e69800;background:linear-gradient(135deg,#38a800 0 33%,#fffe00 33% 66%,#f50000 66%)"></span><span>heavy-rain outlook (WPC): green Marginal, yellow Slight, red Moderate, pink High (switch on the Map)</span></div>
     <div class="row"><span class="swatch"></span><span>shaded area: NWS flood alert (dashed = advisory), colors as on NWS maps</span></div>
     <div class="row"><span class="halo-key" style="display:inline-block;width:${px}px;height:${px}px;border-radius:50%;border:3px solid ${COLORS().moderate}"></span><span>blinking ring: at or above its minor flood level (listed under Stations of concern)</span></div>
     ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "up", true), "rising fast: river up 0.5 ft in an hour, or tide gauge Surge up 0.4 ft (large dark-red triangle, pulses)")}
@@ -1685,6 +1754,60 @@ $("loadYes").onclick = () => {
 };
 
 // Station lists, by network, for the "could not be loaded" message
+// ---- Atmospheric river and heavy rain (ar.js) -------------------------------
+// The NWS Weather Prediction Center's Excessive Rainfall Outlook for days 1 to 5, inside the area, drawn under the alerts;
+// and CW3E's AR Outlook text, read when it is wanted (the dialog, the Sitrep). If the outlook cannot be read the page says so.
+const ERO = "https://mapservices.weather.noaa.gov/vector/rest/services/hazards/wpc_precip_hazards/MapServer/";
+const CW3E_FEED = "https://cw3e.ucsd.edu/wp-json/wp/v2/posts?per_page=3&orderby=date&order=desc&search=CW3E+AR+Outlook&_fields=date,link,title,content";
+const AR_LINKS = [
+  { label: "CW3E AR Landfall Tool", url: "https://cw3e.ucsd.edu/tools/forecasts/atmospheric-river-landfall-tool/", note: "where and when an atmospheric river is forecast to reach the coast" },
+  { label: "CW3E AR Scale forecasts", url: "https://cw3e.ucsd.edu/tools/forecasts/atmospheric-river-scale-forecasts/", note: "AR 1 (weak) to AR 5 (exceptional), by coastal location" },
+  { label: "CW3E water vapor transport (IVT) maps", url: "https://cw3e.ucsd.edu/tools/forecasts/forecast_maps/?model=GFS_25&product=ivt_map&domain=NEPac", note: "the maps of moisture heading for the coast" },
+  { label: "NOAA Atmospheric River Portal", url: "https://psl.noaa.gov/arportal/", note: "NOAA PSL's observed and forecast atmospheric rivers" },
+  { label: "NWS Excessive Rainfall Outlook (WPC)", url: "https://www.wpc.ncep.noaa.gov/qpf/excessive_rainfall_outlook_ero.php", note: "the NWS heavy-rain outlook drawn on the Map" }];
+let showAr = false, arDay = "1", eroDays = [], eroOk = true, eroLayer = null, arPost = null, arPostOk = null, arPostAt = 0;
+async function readEro(bbox) {
+  if (demoOn) { eroDays = Demo.eroDays(Date.now()).map((g, i) => ArOutlook.outlookDay(i + 1, g)); eroOk = true; return; }
+  const q = new URLSearchParams({ where: "1=1", geometry: bbox.join(","), geometryType: "esriGeometryEnvelope", inSR: "4326", outSR: "4326",
+    spatialRel: "esriSpatialRelIntersects", outFields: "product,valid_time,outlook,issue_time,start_time,end_time,dn", f: "geojson" });
+  const got = await Promise.all([0, 1, 2, 3, 4].map(i => getJSON(`${ERO}${i}/query?${q}`).then(d => { if (d.error) throw new Error("service error"); return ArOutlook.outlookDay(i + 1, d); }).catch(() => null)));
+  eroOk = got.some(Boolean); eroDays = got;
+}
+const eroLine = d => !d ? "could not be read" : d.level ? `${d.name} (at least ${ArOutlook.CATEGORIES[d.level].chance})` : "no risk shown";
+function drawEro() {
+  if (eroLayer) { eroLayer.remove(); eroLayer = null; }
+  const st = document.getElementById("arStatus");
+  const d = eroDays[+arDay - 1];
+  if (st) st.textContent = !eroOk ? "The outlook could not be loaded." : `Day ${arDay}: ${eroLine(d)} over this area${d && d.valid ? ", valid " + d.valid : ""}.`;
+  if (!showAr || !map || !d || !d.features.length) return;
+  eroLayer = L.geoJSON({ type: "FeatureCollection", features: d.features }, { pane: "arPane", interactive: false,
+    style: f => { const c = ArOutlook.CATEGORIES[+f.properties.dn]; return { color: c.edge, weight: 2, opacity: .9, fillColor: c.fill, fillOpacity: .28, className: "cw-ero-area" }; } }).addTo(map);
+}
+// CW3E's newest AR Outlook, kept for 30 minutes. Never throws: arPostOk says whether it was read.
+async function loadArPost() {
+  if (demoOn) { arPost = Demo.arPost(Date.now()); arPostOk = true; return arPost; }
+  if (arPostOk && Date.now() - arPostAt < 30 * 60e3) return arPost;
+  try { arPost = ArOutlook.latestArOutlook(await getJSON(CW3E_FEED)); arPostOk = true; arPostAt = Date.now(); }
+  catch (e) { arPost = null; arPostOk = false; }
+  return arPost;
+}
+async function openAr() {
+  const body = $("arBody");
+  body.innerHTML = '<p class="muted">Loading the CW3E AR Outlook…</p>';
+  if (!$("arDialog").open) $("arDialog").showModal();
+  await loadArPost();
+  const days = eroDays.map((d, i) => `<tr><th scope="row">Day ${i + 1}</th><td>${esc(eroLine(d))}</td><td class="muted">${esc(d && d.valid ? d.valid : "")}</td></tr>`).join("");
+  body.innerHTML = `<h3>Heavy-rain outlook (NWS Weather Prediction Center)</h3>
+    ${eroOk ? `<table><tbody>${days}</tbody></table><p class="muted">Where rain is forecast to be heavy enough to cause flash flooding, inside this area: Marginal (at least 5%), Slight (15%), Moderate (40%), High (70%). Atmospheric rivers are a common cause on this coast.</p>`
+            : '<p class="err">The outlook could not be loaded. That does not mean no heavy rain is forecast.</p>'}
+    <h3>Atmospheric river outlook (CW3E, Scripps)</h3>
+    ${arPost ? `<p><b>${esc(arPost.title)}</b> <span class="muted">· ${esc(new Date(arPost.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}</span></p>
+      <blockquote>${esc(arPost.text)}</blockquote>${arPost.link ? `<p><a href="${esc(arPost.link)}" target="_blank" rel="noopener">Read the full outlook at CW3E</a></p>` : ""}`
+      : `<p class="err">${arPostOk === false ? "The CW3E outlook could not be loaded." : "No CW3E AR Outlook was found."}</p>`}
+    <h3>Maps and tools</h3>
+    <ul>${AR_LINKS.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a> <span class="muted">· ${esc(l.note)}</span></li>`).join("")}</ul>
+    <p class="muted">Coastal Watch does not draw the water vapor transport maps: CW3E publishes them as pictures only, so they are linked. Neither source changes a Station's color or an area's status.${demoOn ? " <b>Demo mode: the outlook text above is made up.</b>" : ""}</p>`;
+}
 const MISSING = { coops: "NOAA tide gauges (CO-OPS)", nwps: "NWS river gauges", cdip: "CDIP wave buoys", ndbc: "NDBC wave buoys" };
 // NWS flood alerts for the area, from the NWS watch/warning/advisory map service (the one NOAA's Inundation Dashboard
 // draws from). If it cannot be read the page says so: no alert shown must not look like no alert issued.
@@ -1744,6 +1867,7 @@ async function refresh() {
       document.getElementById("banner").innerHTML = (demoOn ? demoBanner() : "") + (n
         ? `<div class="banner note" id="leftOut">${n} tide ${n === 1 ? "gauge is" : "gauges are"} left out: Great Lakes stations and stations with no tidal datum have no tide prediction or MLLW datum, so there is no Surge and no MLLW reading. River gauges and buoys there still show.</div>` : "") +
         (alertsOk ? "" : `<div class="banner" data-missing="alerts">NWS flood alerts could not be loaded, so none are shown. That does not mean none are in effect: check <a href="https://www.weather.gov/">weather.gov</a>. The page tries again at the next refresh.</div>`) +
+        (eroOk ? "" : `<div class="banner" data-missing="ero">The NWS heavy-rain outlook could not be loaded, so none is shown. That does not mean no heavy rain is forecast: check <a href="https://www.weather.gov/">weather.gov</a>. The page tries again at the next refresh.</div>`) +
         (def.missing || []).map(k => `<div class="banner" data-missing="${k}">${esc(MISSING[k])} could not be loaded, so they are missing from this view, not absent. The page tries again at the next refresh.</div>`).join("") +
         (stations.length > BIG_AREA
         ? `<div class="banner" id="bigArea">This area has ${stations.length} Stations, which is a lot to read and slow to refresh. A smaller area is easier to watch: use Choose area on the Map.</div>` : "");
@@ -1754,6 +1878,8 @@ async function refresh() {
       ? Promise.resolve().then(() => { alerts = NwsAlerts.floodAlerts(demoState.alerts, new Date()); alertsOk = true; })
       : readAlerts(def.bbox);
     alertsDone.then(soon);
+    const eroDone = readEro(def.bbox).catch(() => { eroOk = false; eroDays = []; });
+    eroDone.then(() => { drawEro(); soon(); });
     const reads = stations.map(async s => {
       const key = keyOf(s);
       let r = demoOn ? { ...demoState.readings.get(s) } : await readStation(s);
@@ -1766,7 +1892,7 @@ async function refresh() {
     });
     await Promise.all(reads);
     if (!demoOn) await riverTrends(readings);
-    await alertsDone;
+    await alertsDone; await eroDone;
     if (timer) { clearTimeout(timer); timer = null; }
     paint();
     document.getElementById("updated").innerHTML = demoOn
@@ -1899,6 +2025,152 @@ document.getElementById("silentToggle").onclick = () => {
   store("cw-silent", showSilent ? "1" : "0");
   if (areas.length) render();
 };
+// ---- Sitrep: a PDF report on the Stations of concern ---------------------
+// The words, numbers and links are worked out here from what is on screen; sitrep.js only lays them out.
+const SITREP_DEFAULTS = { flooding: true, possible: true, detail: "table", note: "",
+  show: { areas: true, alerts: true, ar: true, levels: true, trend: true, forecast: true, chart: true, links: true } };
+let sitrepSaved = SITREP_DEFAULTS;
+function loadSitrepChoices() {
+  try { const v = JSON.parse(recall("cw-sitrep") || "null"); if (v && typeof v === "object") sitrepSaved = { ...SITREP_DEFAULTS, ...v, show: { ...SITREP_DEFAULTS.show, ...(v.show || {}) } }; } catch (e) {}
+}
+function readSitrepChoices() {
+  const show = {}; for (const b of document.querySelectorAll("#srShow [data-sr]")) show[b.dataset.sr] = b.checked;
+  return { flooding: $("srFlooding").checked, possible: $("srPossible").checked,
+           detail: (document.querySelector('input[name="srDetail"]:checked') || {}).value || "table", note: $("srNote").value.trim(), show };
+}
+function showSitrepChoices(c) {
+  $("srFlooding").checked = c.flooding; $("srPossible").checked = c.possible; $("srNote").value = c.note || "";
+  for (const r of document.querySelectorAll('input[name="srDetail"]')) r.checked = r.value === c.detail;
+  for (const b of document.querySelectorAll("#srShow [data-sr]")) b.checked = c.show[b.dataset.sr] !== false;
+  $("srFine").disabled = c.detail !== "full";
+}
+const SOURCE_NAME = { "CO-OPS": "NOAA CO-OPS station page", USGS: "USGS site page", NWPS: "NWS gauge page", NDBC: "NDBC station page", CDIP: "CDIP station page" };
+function sourceLinks(s) {
+  if (demoOn) return []; // demo Stations are made up: no link may suggest a real page
+  const [page, nws, data] = stationLinks(s);
+  return [page && { label: SOURCE_NAME[s.network] || "Station page", url: page }, nws && { label: "NWS gauge page (flood levels, forecast)", url: nws },
+          data && { label: "Data feed", url: data }].filter(Boolean);
+}
+// The chart of a Station's last 3 days, with the flood levels in use (the same rule as the Trend graph).
+function chartSpec(x, h) {
+  if (!h || !h.observed.length) return null;
+  const now = Date.now(), t0 = Math.min(h.observed[0].t, now - HIST_DAYS * 24 * H_MS);
+  const t1 = Math.max(now, ...h.expected.map(p => p.t), h.observed[h.observed.length - 1].t);
+  const vals = [...h.observed, ...h.expected].map(p => p.v);
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  const lines = [];
+  for (const p of (x.r.j ? x.r.j.per : []).filter(p => p.thr && !p.replaced)) {
+    let above = false;
+    for (const k of LEVELS.slice(1)) { const v = p.thr[k]; if (v == null) continue; if (v > hi) { if (above) continue; above = true; } lines.push({ k, v, tag: SOURCES[p.key].tag }); }
+  }
+  for (const l of lines) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v); }
+  const pad = Math.max((hi - lo) * .08, .5); lo -= pad; hi += pad;
+  const step = niceStep(hi - lo), yTicks = [];
+  for (let v = Math.ceil(lo / step) * step; v <= hi; v += step) yTicks.push(+v.toFixed(6));
+  const dayFmt = new Intl.DateTimeFormat("en-US", { timeZone: fmtTime.resolvedOptions().timeZone, weekday: "short", hour: "numeric" });
+  const every = (t1 - t0) / H_MS > 96 ? 24 : 12, xTicks = [];
+  for (let t = Math.ceil(t0 / (every * H_MS)) * every * H_MS; t <= t1; t += every * H_MS) xTicks.push({ t, label: dayFmt.format(new Date(t)) });
+  return { t0, t1, now, lo, hi, step, yTicks, xTicks, lines, observed: h.observed, expected: h.expected, expectedLabel: h.expectedLabel };
+}
+function stationReport(e, a) {
+  const x = e.x, r = x.r, s = x.s, tr = trendOf(r), al = alarmOf(r), fj = r.forecast && r.forecast.j;
+  const sets = (r.j ? r.j.per : []).map(p => ({ tag: SOURCES[p.key].tag,
+    who: p.key === "nws" ? (/^NWS /.test(r.office || "") ? r.office.replace(/^NWS /, "") + " office flood levels" : "NWS forecast office flood levels") : WHO[p.key],
+    none: !p.thr, replaced: !!p.replaced, result: p.level && p.level !== "normal" ? p.level : p.level === "normal" ? "below flood" : "",
+    levels: p.thr ? LEVELS.slice(1).filter(k => p.thr[k] != null).map(k => [k, p.thr[k]]) : [] }));
+  return { key: keyOf(s), name: s.name, kind: s.kind, kindLabel: KIND_LABEL[s.kind], area: a.name, concern: e.c,
+    value: r.display, level: r.level, levelLabel: lvlText(r.level), forecastLevel: fj ? fj.level : null, stale: r.fresh === "stale",
+    age: ageText(r.t), time: fmtDayTime.format(r.t), office: r.office || "", local: !!r.local, rapid: !!al,
+    trend: tr ? trendText(tr, al) : "", detail: r.detail || "",
+    surge: r.surge != null ? `Surge ${r.surge >= 0 ? "+" : "-"}${Math.abs(r.surge).toFixed(1)} ft vs predicted tide` : "",
+    forecast: r.forecast ? `${r.forecast.label}: ${ft(r.forecast.v)} ${fmtDayTime.format(r.forecast.t)}` + (fj && fj.level && fj.level !== "normal" ? " -> " + fj.level : "") : "",
+    sets, links: sourceLinks(s), chart: null };
+}
+// Everything the report says. history: Station key -> { observed, expected } for the charts (full detail only).
+function sitrepData(choice, history) {
+  const C = COLORS(), c = choice;
+  const all = areas.flatMap(a => a.items.filter(x => !x.nearby && shown(x) && !isSilent(x.r)).map(x => ({ x, a, c: concernOf(x.r) }))).filter(e => e.c);
+  const list = all.filter(e => e.c === "flooding" ? c.flooding : c.possible)
+    .sort((p, q) => WORST[p.c] - WORST[q.c] || rank(q.c === "flooding" ? q.x.r.level : q.x.r.forecast.j.level) - rank(p.c === "flooding" ? p.x.r.level : p.x.r.forecast.j.level) || p.x.s.name.localeCompare(q.x.s.name));
+  const stations = list.map(e => { const o = stationReport(e, e.a); if (history && history.has(o.key)) o.chart = chartSpec(e.x, history.get(o.key)); return o; });
+  const byLevel = {}; for (const o of stations) if (o.concern === "flooding") byLevel[o.level] = (byLevel[o.level] || 0) + 1;
+  const own = areas.flatMap(a => a.items.filter(x => !x.nearby));
+  const stamp = new Intl.DateTimeFormat("en-US", { timeZone: fmtTime.resolvedOptions().timeZone, weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZoneName: "short" });
+  const alertList = alertGroups().map(g => ({ type: g.type, kind: g.kind, color: NwsAlerts.colorOf(g.type), office: "NWS " + g.wfo, expires: g.expires ? fmtDayTime.format(g.expires) : "",
+    covers: g.areas.join(", "), url: /^K[A-Z]{3}$/.test(g.wfo) ? `https://www.weather.gov/${g.wfo.slice(1).toLowerCase()}/` : "https://www.weather.gov/" }));
+  const nets = new Set(own.map(x => x.s.network));
+  const SRC = [["CO-OPS", "NOAA CO-OPS (tide gauges, flood levels)", "https://tidesandcurrents.noaa.gov/"], ["NWPS", "NWS National Water Prediction Service (river gauges, flood levels, forecasts)", "https://water.noaa.gov/"],
+    ["USGS", "USGS Water Data (river gauge records and Trends)", "https://waterdata.usgs.gov/"], ["NDBC", "NOAA NDBC (wave buoys)", "https://www.ndbc.noaa.gov/"], ["CDIP", "Scripps CDIP (wave buoys)", "https://cdip.ucsd.edu/"]];
+  const sources = SRC.filter(([n]) => nets.has(n) || (n === "NWPS" && own.some(x => x.s.kind === "river_gage"))).map(([, label, url]) => ({ label, url }));
+  sources.push({ label: "NWS flood alerts (Watch/Warning/Advisory map service)", url: "https://www.weather.gov/", note: "shown here from mapservices.weather.noaa.gov" });
+  sources.push({ label: "National Tsunami Warning Center", url: "https://www.tsunami.gov/" });
+  if (!demoOn) sources.push({ label: "Coastal Watch (live page)", url: location.origin + location.pathname });
+  const localOnes = stations.filter(o => o.local).map(o => o.name);
+  const notes = ["Flood levels are the operators' published levels (NWS forecast offices and NOAA's national formula) unless marked LOCAL, which are levels set in the browser that made this report.",
+    "Tide gauge levels are feet above MLLW; river levels are gage stage in feet. A stale Reading is late by more than twice the usual reporting interval.",
+    "A rapid rise is Coastal Watch's own rule (river up 0.5 ft in an hour, tide gauge Surge up 0.4 ft in an hour, near flood level); no agency publishes one.",
+    ...(localOnes.length ? ["Levels set in Coastal Watch are used for: " + localOnes.join(", ") + "."] : []),
+    "This is not an official warning product. For tsunami, follow the National Tsunami Warning Center."];
+  return { title: "Coastal Watch situation report", area: def ? def.name : "", generated: stamp.format(new Date()), dataAsOf: $("updated").textContent.replace(/^Refreshed\s*/, "").replace(/\s*·.*$/, "") || "",
+    demo: demoOn, note: c.note, colors: { action: C.action, minor: C.minor, moderate: C.moderate, major: C.major, normal: C.normal, nothr: C.nothr, nodata: C.nodata },
+    summary: { total: stations.length, atFlood: stations.filter(o => o.concern === "flooding").length, mayFlood: stations.filter(o => o.concern === "possible").length, byLevel,
+      rapid: stations.filter(o => o.rapid).length, stale: stations.filter(o => o.stale).length, silent: own.filter(x => isSilent(x.r)).length },
+    areas: areas.map(a => { const st = a.status; return { name: a.name, level: st.level, stale: st.stale,
+      label: st.level === "nodata" ? "no current data" : st.level === "normal" ? "below flood" : st.level,
+      atFlood: all.filter(e => e.a === a && e.c === "flooding").length, mayFlood: all.filter(e => e.a === a && e.c === "possible").length }; })
+      .sort((p, q) => SORT[p.level] - SORT[q.level]),
+    alerts: alertList, alertsOk, stations, sources, notes, ar: null };
+}
+let jsPDFLoading = null;
+const loadJsPDF = () => window.jspdf ? Promise.resolve(window.jspdf.jsPDF) : (jsPDFLoading = jsPDFLoading || new Promise((ok, no) => {
+  const el = Object.assign(document.createElement("script"), { src: "vendor/jspdf/jspdf.umd.min.js" });
+  el.onload = () => ok(window.jspdf.jsPDF); el.onerror = () => { jsPDFLoading = null; no(new Error("the PDF maker could not be loaded")); };
+  document.head.appendChild(el);
+}));
+async function createSitrep() {
+  const choice = readSitrepChoices(); store("cw-sitrep", JSON.stringify(choice));
+  const status = $("srStatus"), btn = $("srCreate"); btn.disabled = true;
+  try {
+    status.textContent = "Making the report…";
+    const jsPDF = await loadJsPDF();
+    // The charts need each Station's last 3 days: asked for together, a few at a time; a Station whose history cannot be read prints without a chart.
+    const history = new Map();
+    if (choice.detail === "full" && choice.show.chart) {
+      const probe = sitrepData(choice, null).stations;
+      const items = probe.map(o => itemOf(o.key)).filter(Boolean);
+      for (let i = 0; i < items.length; i += 6) await Promise.all(items.slice(i, i + 6).map(async x => {
+        try { const h = await stationHistory(x.s); if (h) history.set(keyOf(x.s), h); } catch (e) {} }));
+    }
+    const data = sitrepData(choice, history);
+    await sitrepExtras(data, choice);
+    const doc = Sitrep.build(jsPDF, data, { detail: choice.detail, show: choice.show });
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-") + "Z";
+    const name = `coastal-watch-sitrep-${fileStem(def ? def.name : "area")}-${stamp}${demoOn ? "-DEMO" : ""}.pdf`;
+    const blob = doc.output("blob"), url = URL.createObjectURL(blob);
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+    status.textContent = `Saved ${name} (${data.stations.length} Station${data.stations.length === 1 ? "" : "s"}, ${doc.getNumberOfPages()} page${doc.getNumberOfPages() === 1 ? "" : "s"}).`;
+  } catch (e) { status.textContent = "Could not make the report: " + (e.message || e); }
+  finally { btn.disabled = false; }
+}
+// The report's atmospheric river section: the heavy-rain outlook for the area, CW3E's newest AR Outlook, and links.
+// Either source that cannot be read is said so, never left out silently.
+const sitrepExtras = async (data, choice) => {
+  if (!choice.show.ar) return;
+  const post = await loadArPost();
+  const lines = [];
+  if (!eroOk) lines.push("The NWS heavy-rain outlook could not be read at the time of this report. That does not mean no heavy rain is forecast.");
+  else { lines.push("NWS Weather Prediction Center Excessive Rainfall Outlook, over this area:"); lines.push(...ArOutlook.summarize(eroDays)); }
+  if (post) { lines.push(`CW3E AR Outlook "${post.title}" (${new Date(post.date).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}):`); lines.push(post.text); }
+  else lines.push(arPostOk === false ? "The CW3E AR Outlook could not be read at the time of this report." : "No CW3E AR Outlook was found.");
+  if (demoOn) lines.push("DEMO: the outlooks above are made up.");
+  data.ar = { lines, links: demoOn ? [] : [...(post && post.link ? [{ label: post.title + " (CW3E)", url: post.link }] : []), ...AR_LINKS.map(l => ({ label: l.label, url: l.url }))] };
+};
+loadSitrepChoices();
+$("sitrepOpen").onclick = () => { showSitrepChoices(sitrepSaved); $("srStatus").textContent = ""; $("sitrepDialog").showModal(); };
+$("sitrepDialog").addEventListener("change", e => { if (e.target.name === "srDetail") $("srFine").disabled = e.target.value !== "full"; });
+$("srCreate").onclick = createSitrep;
+
 document.getElementById("refresh").onclick = refresh;
 // Demo mode is entered and left by changing the link and reloading, so a demo never mixes with real data.
 $("demoToggle").textContent = demoOn ? "Exit demo mode" : "Start demo mode";
@@ -1917,6 +2189,8 @@ compact = recall("cw-compact") === "1";
 showSilent = recall("cw-silent") === "1";
 showAlerts = recall("cw-alerts") !== "0";
 showTsunami = recall("cw-tsunami") === "1";
+showAr = recall("cw-ar") === "1";
+arDay = ["1", "2", "3", "4", "5"].includes(recall("cw-ar-day")) ? recall("cw-ar-day") : "1";
 tsunamiScenario = TSUNAMI.some(t => String(t.layer) === recall("cw-tsunami-scn")) ? recall("cw-tsunami-scn") : "77";
 legend();
 initialLayout();

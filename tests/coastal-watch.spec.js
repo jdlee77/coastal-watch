@@ -1438,6 +1438,102 @@ test.describe("NWS flood alerts", () => {
   });
 });
 
+test.describe("Atmospheric river and heavy rain", () => {
+  test("is off until switched on; switching on shades the heavy-rain outlook and says what it shows", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await expect(page.locator("#showAr")).not.toBeChecked();
+    await expect(page.locator(".cw-ero-area")).toHaveCount(0);
+    await page.locator("#showAr").check();
+    await expect(page.locator(".cw-ero-area").first()).toBeVisible();
+    await expect(page.locator("#arStatus")).toContainText("Day 1: Marginal (at least 5%)");
+    await page.locator("#arDay").selectOption("3");
+    await expect(page.locator("#arStatus")).toContainText("Day 3: no risk shown");
+    await expect(page.locator(".cw-ero-area")).toHaveCount(0);
+  });
+
+  test("the choice is remembered across a reload", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await page.locator("#showAr").check();
+    await page.locator("#arDay").selectOption("2");
+    await page.reload();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator("#showAr")).toBeChecked();
+    await expect(page.locator("#arDay")).toHaveValue("2");
+    await expect(page.locator("#arStatus")).toContainText("Day 2: Marginal");
+  });
+
+  test("the dialog shows the days, CW3E's newest AR Outlook and links to the maps", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#map");
+    await page.locator("#showAr").check();
+    await page.locator("#arOpen").click();
+    const d = page.locator("#arDialog");
+    await expect(d).toContainText("Day 1");
+    await expect(d).toContainText("CW3E AR Outlook: 21 December 2026");
+    await expect(d.getByRole("link", { name: "Read the full outlook at CW3E" })).toHaveAttribute("href", /cw3e\.ucsd\.edu\/cw3e-ar-outlook-21-december-2026/);
+    await expect(d.getByRole("link", { name: "CW3E AR Landfall Tool" })).toBeVisible();
+    await expect(d).toContainText("does not draw the water vapor transport maps");
+  });
+
+  test("if the outlook cannot be loaded the page says so and does not read it as no heavy rain", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await page.route(/wpc_precip_hazards/, r => r.abort()); // after the fixtures, so it wins
+    await page.goto("/#map");
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator('[data-missing="ero"]')).toContainText("could not be loaded");
+    await page.locator("#showAr").check();
+    await expect(page.locator("#arStatus")).toContainText("could not be loaded");
+  });
+
+  test("if CW3E cannot be reached the dialog says so and the heavy-rain days still show", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await page.route(/cw3e\.ucsd\.edu/, r => r.abort());
+    await page.goto("/#map");
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await page.locator("#showAr").check();
+    await page.locator("#arOpen").click();
+    await expect(page.locator("#arDialog")).toContainText("The CW3E outlook could not be loaded");
+    await expect(page.locator("#arDialog")).toContainText("Day 1");
+  });
+
+  test("the Sitrep prints the outlook and links to the sources, and can leave it out", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await open(page, "#board");
+    await page.locator("#sitrepOpen").click();
+    const fs = require("fs");
+    const make = async () => { const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#srCreate").click()]); return fs.readFileSync(await dl.path()).toString("latin1"); };
+    const on = await make();
+    expect(on).toContain("Atmospheric river");
+    expect(on).toContain("Day 1: Marginal risk");
+    expect(on).toContain("CW3E AR Outlook: 21 December 2026");
+    expect(on).toContain("/URI (https://cw3e.ucsd.edu/tools/forecasts/atmospheric-river-landfall-tool/)");
+    expect(on).toContain("/URI (https://cw3e.ucsd.edu/cw3e-ar-outlook-21-december-2026/)");
+    await page.locator('#srShow [data-sr="ar"]').uncheck();
+    const off = await make();
+    expect(off).not.toContain("Day 1: Marginal risk");
+    expect(off).not.toContain("atmospheric-river-landfall-tool");
+  });
+
+  test("Demo mode shows a made-up outlook, marked, and reads no real feed", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    const real = [];
+    page.on("request", r => /wpc_precip_hazards|cw3e\.ucsd/.test(r.url()) && real.push(r.url()));
+    await useFixtures(page);
+    await page.goto("/#map&demo");
+    await expect(page.locator("header .demoTag")).toBeVisible();
+    await page.locator("#showAr").check();
+    await expect(page.locator(".cw-ero-area").first()).toBeVisible();
+    await page.locator("#arOpen").click();
+    await expect(page.locator("#arDialog")).toContainText("DEMO: made-up AR Outlook");
+    await expect(page.locator("#arDialog")).toContainText("Demo mode: the outlook text above is made up");
+    expect(real).toHaveLength(0);
+  });
+});
+
 test.describe("Tsunami inundation layer", () => {
   const asks = page => { const urls = []; page.on("request", r => /gis\.dogami\.oregon\.gov/.test(r.url()) && urls.push(r.url())); return urls; };
 
@@ -1597,5 +1693,116 @@ test.describe("Demo mode", () => {
     await expect(page.locator("#updated")).toContainText("Refreshed");
     await expect(page.locator("header .demoTag")).toHaveCount(0);
     await expect(page).not.toHaveURL(/demo/);
+  });
+});
+
+test.describe("Sitrep", () => {
+  const fs = require("fs");
+  // Press Create PDF and read the file that comes down.
+  async function makePdf(page) {
+    const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#srCreate").click()]);
+    const text = fs.readFileSync(await dl.path()).toString("latin1");
+    return { name: dl.suggestedFilename(), text };
+  }
+  const flooding = { edit: riverAt("TLMO3", 20) }; // Wilson River above major (19 ft)
+  // The Wilson River's last 3 days, rising to 20 ft, for the charts.
+  const stageflow = { observed: { data: Array.from({ length: 72 }, (_, i) => ({ validTime: minutesAgo((72 - i) * 60).toISOString(), primary: 4 + i * 0.22 })) }, forecast: { data: [] } };
+  const openSitrep = async (page, hash = "#board", opts = flooding) => { await page.setViewportSize(DESK); await openWith(page, hash, [[/gauges\/TLMO3\/stageflow$/, stageflow]], opts); await page.locator("#sitrepOpen").click(); await expect(page.locator("#sitrepDialog")).toBeVisible(); };
+
+  test("makes a PDF of the Stations of concern with the sources as clickable links", async ({ page }) => {
+    await openSitrep(page);
+    const { name, text } = await makePdf(page);
+    expect(name).toMatch(/^coastal-watch-sitrep-oregon-coast-\d{8}-\d{4}Z\.pdf$/);
+    expect(text.startsWith("%PDF")).toBe(true);
+    expect(text).toContain("(Wilson River near Tillamook)");
+    expect(text).toContain("/URI (https://waterdata.usgs.gov/monitoring-location/USGS-14301500/)"); // the Station's name in the table
+    await expect(page.locator("#srStatus")).toContainText("Saved");
+    await page.locator('input[name="srDetail"][value="full"]').check();
+    const full = await makePdf(page);
+    expect(full.text).toContain("/URI (https://water.noaa.gov/gauges/TLMO3)");
+    expect(full.text).toContain("/URI (https://api.water.noaa.gov/nwps/v1/gauges/TLMO3/stageflow/observed)");
+  });
+
+  test("High level is a page or two with no Station detail; Full detail has a block for each Station with levels, a forecast and a chart", async ({ page }) => {
+    await openSitrep(page);
+    await page.locator('input[name="srDetail"][value="overview"]').check();
+    const a = await makePdf(page);
+    expect(a.text).not.toContain("(Wilson River near Tillamook)");
+    expect(a.text).toMatch(/Page 1 of [12]\b/);
+    await page.locator('input[name="srDetail"][value="full"]').check();
+    const b = await makePdf(page);
+    expect(b.text).toContain("Station detail");
+    expect(b.text).toContain("office flood levels");
+    expect(b.text).toContain("Solid: Readings, last 3 days");
+  });
+
+  test("the per-Station choices work only with Full detail, and leave out what is unticked", async ({ page }) => {
+    await openSitrep(page);
+    await expect(page.locator('[data-sr="chart"]')).toBeDisabled();
+    await page.locator('input[name="srDetail"][value="full"]').check();
+    await expect(page.locator('[data-sr="chart"]')).toBeEnabled();
+    for (const k of ["chart", "links", "levels"]) await page.locator(`[data-sr="${k}"]`).uncheck();
+    const { text } = await makePdf(page);
+    expect(text).not.toContain("Solid: Readings");
+    expect(text).not.toContain("Sources:");
+    expect(text).not.toContain("office flood levels");
+  });
+
+  test("a Station can be left out by choosing which kinds of concern to include", async ({ page }) => {
+    await openSitrep(page);
+    await page.locator("#srFlooding").uncheck();
+    const { text } = await makePdf(page);
+    expect(text).not.toContain("(Wilson River near Tillamook)");
+    expect(text).toContain("No Station is at, or forecast to reach, its minor flood level.");
+  });
+
+  test("the notes are printed, and the choices are remembered", async ({ page }) => {
+    await openSitrep(page);
+    await page.locator("#srNote").fill("For the 6 PM briefing");
+    await page.locator('input[name="srDetail"][value="full"]').check();
+    await page.locator('[data-sr="chart"]').uncheck();
+    const { text } = await makePdf(page);
+    expect(text).toContain("For the 6 PM briefing");
+    await page.reload();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await page.locator("#sitrepOpen").click();
+    await expect(page.locator("#srNote")).toHaveValue("For the 6 PM briefing");
+    await expect(page.locator('input[name="srDetail"][value="full"]')).toBeChecked();
+    await expect(page.locator('[data-sr="chart"]')).not.toBeChecked();
+  });
+
+  test("a Station with no history still prints, without its chart", async ({ page }) => {
+    await openSitrep(page);
+    await page.route(/nwps\/v1\/gauges\/TLMO3\/stageflow$/, r => r.abort());
+    await page.locator('input[name="srDetail"][value="full"]').check();
+    const { text } = await makePdf(page);
+    expect(text).toContain("(Wilson River near Tillamook)");
+    expect(text).not.toContain("Solid: Readings");
+  });
+
+  test("a report made in Demo mode says so on every page and links to no real station", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await page.goto("/#board&demo");
+    await expect(page.locator("header .demoTag")).toBeVisible();
+    await expect(page.locator("#refreshing")).toBeHidden();
+    await page.locator("#sitrepOpen").click();
+    await page.locator('input[name="srDetail"][value="full"]').check();
+    const { name, text } = await makePdf(page);
+    expect(name).toMatch(/-DEMO\.pdf$/);
+    expect(text).toContain("every Reading and alert in this report is made up");
+    const pages = +text.match(/Page 1 of (\d+)/)[1];
+    expect((text.match(/DEMO - MADE-UP DATA/g) || []).length).toBe(pages);
+    expect(text).not.toMatch(/stationhome|monitoring-location|water\.noaa\.gov\/gauges|station_page/);
+  });
+
+  test("the Sitrep button fits on the menu bar, and the dialog closes", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 800 });
+    await widerFont(page);
+    await open(page, "#board");
+    expect(await page.locator("header").evaluate(e => e.getBoundingClientRect().height)).toBeLessThan(60);
+    await page.locator("#sitrepOpen").click();
+    await page.locator("#sitrepDialog [data-close]").click();
+    await expect(page.locator("#sitrepDialog")).toBeHidden();
   });
 });
