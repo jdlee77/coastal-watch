@@ -12,3 +12,9 @@ Until now, every Station was confirmed by hand against its operator before it co
 - The station-checking rule in CLAUDE.md must be rewritten when this is built.
 - The same buoy can appear in both NDBC and CDIP lists under different IDs (about 51 do). It must be shown once.
 - Operators' lists include stations that have been silent for days or months. These show as Offline, so an area may show more grey markers than Oregon does today.
+
+## Addendum: areas chosen by state and county
+
+A state or county is another way to name an Area of responsibility; the Stations still come from each operator's own public list, and a county only decides which of them are kept (county-area.js). County borders and the ocean coastal-waters zones come from the NWS reference map service (`mapservices.weather.noaa.gov`, already read for alerts, no key). A county on the ocean coast also keeps wave buoys up to 100 nautical miles from it; tide and river gauges must be in the county (a tide gauge within 3 miles).
+
+Rejected: NOAA's own coastal-county list (`coast.noaa.gov`, not reachable from where this was built, so it could not be checked); a fixed list of coastal counties in the repository (it would be a hand-kept list of IDs and would go stale); 100 nautical miles for every Station kind (would pull in other counties' river and tide gauges). A county counts as coastal when it touches an NWS ocean coastal-waters zone, which includes bays and tidal estuaries.

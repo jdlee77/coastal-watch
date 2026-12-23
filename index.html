@@ -92,6 +92,7 @@ body.layout-split.compact main { grid-template-columns: repeat(auto-fill, minmax
            border: 1px solid var(--minor); border-radius: 6px; padding: 3px 10px; font-size: .8rem; }
 .mapnote:empty { display: none; }
 /* ---- Choose area ---- */
+.cw-choose { display: flex; gap: 6px; }
 .cw-choose button { box-shadow: 0 1px 4px rgba(0,0,0,.3); background: var(--card); font-weight: 600; }
 #drawLayer { position: absolute; inset: 0; z-index: 1100; /* above the map's own buttons while drawing */ cursor: crosshair; touch-action: none; display: none; }
 #mapPane.drawing #drawLayer { display: block; }
@@ -178,6 +179,24 @@ body.compact .silent-note:not(.only) { display: none; }
 .cw-ar select { margin-top: 4px; width: 100%; font: inherit; }
 .cw-ar .note { margin-top: 4px; font-size: .75rem; color: var(--muted); }
 .cw-ar .swatch { border-color: #e69800; background: linear-gradient(135deg, #38a800 0 33%, #fffe00 33% 66%, #f50000 66%); }
+#tourDialog { max-width: 34rem; }
+#tourBody { min-height: 15.5rem; }
+#tourDialog .tourfoot { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
+#tourDialog .actions { margin-left: auto; display: flex; gap: 6px; }
+#tourDialog .tourdots span { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--line); margin-right: 5px; }
+#tourDialog .tourdots span.on { background: var(--ink); }
+#tourDialog button.primary { background: var(--ink); color: var(--card); }
+#tourDialog ul { margin: 6px 0 0; padding-left: 1.2rem; }
+#tourDialog li { margin: 4px 0; }
+#tourDialog .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+#countyDialog .cdrow { display: flex; gap: 8px; align-items: center; margin: 8px 0; }
+#countyDialog select, #countyDialog input[type=text], #countyDialog input[type=search] { font: inherit; padding: 5px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--card); color: var(--ink); }
+#countyDialog input[type=text] { flex: 1; min-width: 0; }
+#countyDialog input[type=search] { width: 100%; margin: 6px 0; }
+#countyDialog .cdlist { max-height: 14rem; overflow: auto; border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; columns: 2 10rem; }
+#countyDialog .cdlist label[hidden] { display: none; }
+#countyDialog .cdlist label { display: block; padding: 2px 0; break-inside: avoid; }
+#countyDialog button.primary { background: var(--ink); color: var(--card); }
 #arDialog table { border-collapse: collapse; width: 100%; font-size: .9rem; }
 #arDialog td, #arDialog th { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
 #arDialog blockquote { margin: 6px 0; padding: 4px 12px; border-left: 3px solid var(--line); color: var(--ink); }
@@ -363,6 +382,35 @@ footer a { color: inherit; }
     <details id="trendTable"><summary>Readings as a table</summary><div></div></details>
   </div>
 </dialog>
+<dialog id="tourDialog" aria-labelledby="tourTitle">
+  <div class="dhead"><h2 id="tourTitle">Welcome</h2><button type="button" id="tourSkip">Skip tour</button></div>
+  <div class="dbody">
+    <div id="tourBody" aria-live="polite"></div>
+    <div class="tourfoot">
+      <span id="tourDots" class="tourdots" aria-hidden="true"></span><span id="tourCount" class="muted"></span>
+      <span class="actions"><button type="button" id="tourBack">Back</button>
+        <button type="button" class="primary" id="tourNext">Next</button></span>
+    </div>
+  </div>
+</dialog>
+<dialog id="countyDialog" aria-labelledby="countyTitle">
+  <div class="dhead"><h2 id="countyTitle">Choose an area by state and county</h2><button type="button" data-close>Close</button></div>
+  <div class="dbody">
+    <p class="muted">Pick a state, then the counties to watch (or the whole state). A county on the ocean coast also takes in the wave buoys up to
+      <b>100 nautical miles</b> out to sea. Tide and river gauges are the ones in the county.</p>
+    <label class="cdrow">State <select id="cdState" aria-label="State"><option value="">Loading…</option></select></label>
+    <div id="cdCounties" hidden>
+      <div class="row"><button type="button" id="cdCoast" title="Tick only the counties on the ocean coast">Coast only</button>
+        <label class="opt"><input type="checkbox" id="cdAll"> <b>The whole state</b> (all <span id="cdCount"></span> counties)</label></div>
+      <input type="search" id="cdFilter" placeholder="Find a county" aria-label="Find a county" autocomplete="off">
+      <div id="cdList" class="cdlist" role="group" aria-label="Counties"></div>
+    </div>
+    <label class="cdrow">Name (optional) <input type="text" id="cdName" maxlength="80" placeholder="for example, South coast"></label>
+    <div class="err" id="cdProblem" role="alert"></div>
+    <div class="row"><button type="button" class="primary" id="cdUse" disabled>Use this area</button>
+      <button type="button" id="cdDefault">Back to the Oregon coast</button></div>
+  </div>
+</dialog>
 <dialog id="arDialog" aria-labelledby="arTitle">
   <div class="dhead"><h2 id="arTitle">Atmospheric river and heavy rain</h2><button type="button" data-close>Close</button></div>
   <div class="dbody" id="arBody"></div>
@@ -375,11 +423,13 @@ footer a { color: inherit; }
     <label class="opt"><input type="checkbox" id="srFlooding" checked> At or above minor flood level now</label>
     <label class="opt"><input type="checkbox" id="srPossible" checked> Below it now, but forecast to reach it</label>
     <h3>How much detail</h3>
-    <label class="opt"><input type="radio" name="srDetail" value="overview"> <span><b>High level:</b> one or two pages with the counts, the status of each Coastal area, the NWS flood alerts and the heavy-rain outlook</span></label>
+    <label class="opt"><input type="radio" name="srDetail" value="overview"> <span><b>High level:</b> a few pages with the contents, counts, map, the status of each Coastal area, the NWS flood alerts and the heavy-rain outlook</span></label>
     <label class="opt"><input type="radio" name="srDetail" value="table" checked> <span><b>Overview and a table</b> with one row for each Station</span></label>
     <label class="opt"><input type="radio" name="srDetail" value="full"> <span><b>Full detail:</b> a block for each Station</span></label>
     <h3>Include</h3>
     <div id="srShow">
+      <label class="opt"><input type="checkbox" data-sr="toc" checked> Table of contents (each line jumps to its page)</label>
+      <label class="opt"><input type="checkbox" data-sr="map" checked> Map overview of the Stations of concern</label>
       <label class="opt"><input type="checkbox" data-sr="areas" checked> Status of each Coastal area</label>
       <label class="opt"><input type="checkbox" data-sr="alerts" checked> NWS flood alerts</label>
       <label class="opt"><input type="checkbox" data-sr="ar" checked> Atmospheric river and heavy-rain outlook</label>
@@ -414,6 +464,10 @@ footer a { color: inherit; }
       <label><button type="button" id="loadSettingsBtn">Load settings from a file</button>
         <input type="file" id="loadSettings" accept=".json,application/json" hidden></label></div>
     <div class="err" id="settingsProblem" role="alert"></div>
+    <h3>Area</h3>
+    <p class="muted">Which coast the page watches. The default is the Oregon coast.</p>
+    <div class="row"><button type="button" id="settingsArea">Choose by state and county</button>
+      <button type="button" id="settingsTour">Show the quick tour</button></div>
     <h3>Demo mode</h3>
     <p class="muted" id="demoText">Fills the coast with made-up Readings and flood alerts that show every feature, for training and briefings. Nothing in a demo is real, and no real feed is read.</p>
     <div class="row"><button type="button" id="demoToggle">Start demo mode</button></div>
@@ -424,6 +478,7 @@ footer a { color: inherit; }
   </div>
 </dialog>
 <script src="coastal-areas.js"></script>
+<script src="county-area.js"></script>
 <script src="trend.js"></script>
 <script src="nws-alerts.js"></script>
 <script src="local-levels.js"></script>
@@ -617,13 +672,13 @@ const isRiverGauge = g => /^H[GP]/.test((g.pedts && g.pedts.observed) || "") &&
 // A station list that has not answered in 8 seconds is treated as missing for this refresh (the page says so and tries again),
 // so one slow operator cannot hold back the others.
 const within = (p, ms) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error("no answer")), ms))]);
-async function discoverArea(bbox, name, wavesOk = true) {
+async function discoverArea(bbox, name, wavesOk = true, keep = () => true) {
   // Each network's station list is read on its own: if one fails, the others still show, and
   // the page says which network is missing (a missing network must not look like "no Stations here").
   const [list, nwps, cdip] = await Promise.all([within(getJSON(COOPS_LIST), 8000).catch(() => null),
     within(getJSON(nwpsSearch(bbox)), 8000).catch(() => null), within(cdipBuoys(), 8000).catch(() => null)]);
   const missing = [!list && "coops", !nwps && "nwps", !cdip && "cdip", !wavesOk && "ndbc"].filter(Boolean);
-  const inside = ((list && list.stations) || []).filter(st => inBox(bbox, st.lat, st.lng));
+  const inside = ((list && list.stations) || []).filter(st => inBox(bbox, st.lat, st.lng) && keep({ kind: "tide_gauge", lat: st.lat, lon: st.lng }));
   // Tide gauges with no tidal datum are left out (ADR 0003): Great Lakes stations, and stations
   // with no MLLW. They have no tide prediction or MLLW reading, so no Surge. Counted for a note.
   const noDatum = await Promise.all(inside.map(st => st.greatlakes ? true : mllwOf(st.id).then(m => m == null, () => false)));
@@ -633,13 +688,13 @@ async function discoverArea(bbox, name, wavesOk = true) {
     name: st.name, lat: st.lat, lon: st.lng, time_zone: coopsZone(st), office: null,
   }));
   const tideIds = new Set(tides.map(s => s.nws_id).filter(Boolean));
-  const rivers = ((nwps && nwps.gauges) || []).filter(g => isRiverGauge(g) && !tideIds.has(g.lid) && inBox(bbox, g.latitude, g.longitude)).map(g => ({
+  const rivers = ((nwps && nwps.gauges) || []).filter(g => isRiverGauge(g) && !tideIds.has(g.lid) && inBox(bbox, g.latitude, g.longitude) && keep({ kind: "river_gage", lat: g.latitude, lon: g.longitude })).map(g => ({
     // Found through NWS (NWPS), keyed by its NWS ID; the measuring operator (usually USGS) is not in the search.
     network: "NWPS", operator: "", station_id: g.lid, nws_id: g.lid, kind: "river_gage",
     name: g.name.trim(), lat: g.latitude, lon: g.longitude, time_zone: null,
     office: g.wfo && g.wfo.name ? "NWS " + g.wfo.name : null,
   }));
-  const cdipBuoysHere = (cdip || []).filter(b => inBox(bbox, b.lat, b.lon)).map(b => ({
+  const cdipBuoysHere = (cdip || []).filter(b => inBox(bbox, b.lat, b.lon) && keep({ kind: "wave_buoy", lat: b.lat, lon: b.lon })).map(b => ({
     network: "CDIP", operator: "Scripps", station_id: b.label.replace(/p1$/, ""), nws_id: "", kind: "wave_buoy",
     name: b.name, lat: b.lat, lon: b.lon, time_zone: null, office: null,
   }));
@@ -647,7 +702,7 @@ async function discoverArea(bbox, name, wavesOk = true) {
   // their WMO ID; those are shown once, as CDIP (CDIP's own data).
   const cdipWmo = new Set((cdip || []).map(b => String(b.wmo || "").toUpperCase()).filter(Boolean));
   const ndbcHere = Object.entries((wavesCache && wavesCache.stations) || {})
-    .filter(([key, w]) => key.startsWith("NDBC:") && w.lat != null && inBox(bbox, w.lat, w.lon) && !cdipWmo.has(key.slice(5).toUpperCase()))
+    .filter(([key, w]) => key.startsWith("NDBC:") && w.lat != null && inBox(bbox, w.lat, w.lon) && keep({ kind: "wave_buoy", lat: w.lat, lon: w.lon }) && !cdipWmo.has(key.slice(5).toUpperCase()))
     .map(([key, w]) => ({
       network: "NDBC", operator: "NOAA", station_id: key.slice(5), nws_id: "", kind: "wave_buoy",
       name: w.name || "NDBC " + key.slice(5), lat: w.lat, lon: w.lon, time_zone: null, office: null,
@@ -659,9 +714,51 @@ async function discoverArea(bbox, name, wavesOk = true) {
   }));
   // Grouping into Coastal areas is done by coastal-areas.js, for discovered and defined areas alike.
   const stations = [...tides, ...rivers, ...buoys];
-  return { name: name || "Custom area", linkName: name || "", bbox, stations, fromLink: true, missing, leftOut,
+  return { name: name || "Custom area", linkName: name || "", areaKey: "a:" + bbox.join(",") + "|" + (name || ""), bbox, stations, fromLink: true, missing, leftOut,
            // Left-out tide gauges still tell the area's time zone.
            time_zone: areaTimeZone(inside.map(st => ({ time_zone: coopsZone(st) }))) };
+}
+
+
+// ---- Areas by state and county ------------------------------------------
+// The NWS reference map gives county borders, state names and the ocean coastal-waters zones. The rules for which Stations
+// belong (including the wave buoys up to 100 nautical miles off a coastal county) are in county-area.js.
+const NWS_REF = "https://mapservices.weather.noaa.gov/static/rest/services/nws_reference_maps/nws_reference_map/MapServer/";
+const refQuery = (layer, p) => `${NWS_REF}${layer}/query?` + new URLSearchParams({ f: "json", ...p });
+const OCEAN_ZONES = "NOT (id LIKE 'L%' OR id LIKE 'SLZ%')"; // the Great Lakes zones are not the ocean
+// Marks which counties touch the ocean (county-area.js). False when the NWS coastal-waters list could not be read.
+async function markCoastalCounties(counties) {
+  const b = counties.reduce((t, c) => [Math.min(t[0], c.bbox[0]), Math.min(t[1], c.bbox[1]), Math.max(t[2], c.bbox[2]), Math.max(t[3], c.bbox[3])], [180, 90, -180, -90]);
+  try {
+    const z = await getJSON(refQuery(5, { where: OCEAN_ZONES, geometry: [b[0] - .2, b[1] - .2, b[2] + .2, b[3] + .2].join(","), geometryType: "esriGeometryEnvelope",
+      inSR: "4326", spatialRel: "esriSpatialRelIntersects", outFields: "id", outSR: "4326", maxAllowableOffset: "0.01", f: "geojson" }));
+    CountyArea.markCoastal(counties, z.features || []);
+    return true;
+  } catch (e) { return false; }
+}
+async function discoverCounties(spec, linkName, wavesOk) {
+  const where = spec.state ? `state='${spec.state}'` : `fips IN (${spec.counties.map(f => `'${f}'`).join(",")})`;
+  const [geo, st] = await Promise.all([
+    getJSON(refQuery(2, { where, outFields: "fips,countyname,state", outSR: "4326", maxAllowableOffset: "0.01", f: "geojson" })),
+    spec.state ? getJSON(refQuery(3, { where, outFields: "state,name", returnGeometry: "false" })).catch(() => null) : null]);
+  const counties = (geo.features || []).map(CountyArea.prepare).filter(c => c.polys.length)
+    .sort((a, b) => a.state.localeCompare(b.state) || a.name.localeCompare(b.name));
+  if (!counties.length) throw new Error("no such county");
+  // Which counties touch the sea. If the coastal-waters list cannot be read, none is taken as coastal and the page says so.
+  const coastUnknown = !(await markCoastalCounties(counties));
+  const stateNames = st && st.features && st.features[0] ? { [spec.state]: st.features[0].attributes.name } : {};
+  const name = linkName || CountyArea.areaName(counties, stateNames, !!spec.state);
+  const area = await discoverArea(CountyArea.searchBox(counties), name, wavesOk, CountyArea.selector(counties));
+  if (coastUnknown) area.missing.push("coast");
+  const key = spec.state ? "s:" + spec.state : "c:" + spec.counties.join(",");
+  return { ...area, counties, linkName: linkName || "", areaKey: key + "|" + (linkName || "") };
+}
+let countyLayer = null;
+function drawCounties() {
+  if (countyLayer) { countyLayer.remove(); countyLayer = null; }
+  if (!map || !def || !def.counties) return;
+  countyLayer = L.layerGroup(def.counties.map(c => L.geoJSON({ type: "MultiPolygon", coordinates: c.polys }, { interactive: false,
+    style: { color: "#5b4b8a", weight: 2, dashArray: "6 4", fillColor: "#5b4b8a", fillOpacity: c.coastal ? .07 : .04, className: "cw-county" } }))).addTo(map);
 }
 
 // The area's time zone: the one most of its Stations use.
@@ -1168,9 +1265,10 @@ function ensureMap() {
   const chooseCtl = L.control({ position: "topright" });
   chooseCtl.onAdd = () => {
     const d = L.DomUtil.create("div", "cw-choose");
-    d.innerHTML = '<button type="button" id="chooseArea">Choose area</button>';
+    d.innerHTML = '<button type="button" id="chooseArea">Choose area</button> <button type="button" id="chooseCounty" title="Choose an area by state and county">State / county</button>';
     L.DomEvent.disableClickPropagation(d);
-    d.firstChild.onclick = startChoosing;
+    d.querySelector("#chooseArea").onclick = startChoosing;
+    d.querySelector("#chooseCounty").onclick = openCounty;
     return d;
   };
   chooseCtl.addTo(map);
@@ -1381,6 +1479,7 @@ function renderMap() {
       icon: L.divIcon({ className: "", html: `<div class="cw-area-label">${esc(a.name)}</div>`, iconSize: null, iconAnchor: [0, 8] }) }).addTo(map);
   });
   drawAlerts();
+  drawCounties();
   if (!mapFitted) fitAll();
   spreadMarkers();
   mapLegend();
@@ -1808,7 +1907,7 @@ async function openAr() {
     <ul>${AR_LINKS.map(l => `<li><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.label)}</a> <span class="muted">· ${esc(l.note)}</span></li>`).join("")}</ul>
     <p class="muted">Coastal Watch does not draw the water vapor transport maps: CW3E publishes them as pictures only, so they are linked. Neither source changes a Station's color or an area's status.${demoOn ? " <b>Demo mode: the outlook text above is made up.</b>" : ""}</p>`;
 }
-const MISSING = { coops: "NOAA tide gauges (CO-OPS)", nwps: "NWS river gauges", cdip: "CDIP wave buoys", ndbc: "NDBC wave buoys" };
+const MISSING = { coast: "Offshore wave buoys for the coastal counties (the NWS list of coastal waters, which says which counties are on the coast)", coops: "NOAA tide gauges (CO-OPS)", nwps: "NWS river gauges", cdip: "CDIP wave buoys", ndbc: "NDBC wave buoys" };
 // NWS flood alerts for the area, from the NWS watch/warning/advisory map service (the one NOAA's Inundation Dashboard
 // draws from). If it cannot be read the page says so: no alert shown must not look like no alert issued.
 const WWA = "https://mapservices.weather.noaa.gov/eventdriven/rest/services/WWA/watch_warn_adv/MapServer/1/query";
@@ -1839,7 +1938,8 @@ async function refresh() {
     if (!demoOn) { try { wavesCache = await getJSON("data/waves.json"); } catch (e) { wavesCache = { stations: {} }; wavesOk = false; } }
     if (!def || (def.missing && def.missing.length)) { // a missing station list is tried again at each refresh
       const h = parseHash();
-      def = demoOn ? await loadAreaDefinition() : h.area ? await discoverArea(h.area, h.name, wavesOk) : await loadAreaDefinition();
+      def = demoOn ? await loadAreaDefinition() : h.area ? await discoverArea(h.area, h.name, wavesOk)
+        : (h.state || h.counties) ? await discoverCounties(h, h.name, wavesOk) : await loadAreaDefinition();
       // Demo Stations get their own IDs, so nothing set in a demo (a Local level) lands on a real Station.
       if (demoOn) for (const st of def.stations) { st.station_id = "demo-" + st.station_id; st.name = "Demo: " + st.name; }
       // Coastal areas are worked out once per area, not at every refresh (coastal-areas.js).
@@ -1938,15 +2038,26 @@ function parseHash() {
       const b = decodeURIComponent(a[1]).split(",").map(Number);
       if (b.length === 4 && b.every(Number.isFinite) && b[0] < b[2] && b[1] < b[3]) out.area = b;
     }
+    // An area by state (state=OR) or by county (counties=41041,41007, five-digit FIPS codes).
+    const sm = part.match(/^state=([A-Za-z]{2})$/); if (sm) out.state = sm[1].toUpperCase();
+    const cm = part.match(/^counties=([\d,]+)$/);
+    if (cm) { const f = [...new Set(cm[1].split(",").filter(x => /^\d{5}$/.test(x)))].slice(0, 80); if (f.length) out.counties = f; }
     const n = part.match(/^name=(.*)$/); if (n) out.name = decodeURIComponent(n[1]).trim().slice(0, 80);
   }
   return out;
 }
 let textSize = "normal";
+// The link's part that names the Area of responsibility: a rectangle, a state, or counties, and an optional name.
+function areaHashParts(cur) {
+  const a = cur.area ? "&area=" + cur.area.join(",") : cur.state ? "&state=" + cur.state : cur.counties ? "&counties=" + cur.counties.join(",") : "";
+  return a + (a && cur.name ? "&name=" + encodeURIComponent(cur.name) : "");
+}
+const hashAreaKey = h => h.area ? "a:" + h.area.join(",") + "|" + (h.name || "") : h.state ? "s:" + h.state + "|" + (h.name || "")
+  : h.counties ? "c:" + h.counties.join(",") + "|" + (h.name || "") : "";
 function writeHash() {
   const cur = parseHash();
   const h = "#" + layout + (textSize !== "normal" ? "&text=" + textSize : "")
-          + (cur.demo ? "&demo" : "") + (cur.area ? "&area=" + cur.area.join(",") : "") + (cur.area && cur.name ? "&name=" + encodeURIComponent(cur.name) : "");
+          + (cur.demo ? "&demo" : "") + areaHashParts(cur);
   if (location.hash !== h) history.replaceState(null, "", h);
 }
 function syncControls() {
@@ -2008,8 +2119,8 @@ window.addEventListener("hashchange", () => {
   if (h.text && h.text !== textSize) setText(h.text);
   if (h.layout && h.layout !== layout) applyLayout(h.layout);
   // A different Area of responsibility: find its Stations afresh.
-  const want = h.area ? h.area.join(",") + "|" + (h.name || "") : "";
-  const have = def && def.fromLink ? def.bbox.join(",") + "|" + def.linkName : "";
+  const want = hashAreaKey(h);
+  const have = def && def.areaKey || "";
   if (def && want !== have) { def = null; mapFitted = false; mapTouched = false; refresh(); }
 });
 window.addEventListener("resize", () => {
@@ -2025,10 +2136,136 @@ document.getElementById("silentToggle").onclick = () => {
   store("cw-silent", showSilent ? "1" : "0");
   if (areas.length) render();
 };
+
+// ---- Choose by state and county: the dialog -------------------------------
+let cdStates = null; const cdCounties = {};
+async function openCounty() {
+  if ($("settingsDialog").open) $("settingsDialog").close();
+  $("cdProblem").textContent = ""; $("cdName").value = "";
+  $("cdUse").disabled = true; $("cdCounties").hidden = true;
+  if (!$("countyDialog").open) $("countyDialog").showModal();
+  if (demoOn) { $("cdProblem").textContent = "Demo mode uses made-up Stations. Exit the demo to choose a real area."; $("cdState").disabled = true; return; }
+  $("cdState").disabled = false;
+  if (!cdStates) {
+    try {
+      const d = await getJSON(refQuery(3, { where: "1=1", outFields: "state,name", returnGeometry: "false", orderByFields: "name" }));
+      cdStates = d.features.map(f => f.attributes).filter(a => /^[A-Z]{2}$/.test(a.state));
+    } catch (e) { $("cdState").innerHTML = '<option value="">(not loaded)</option>'; $("cdProblem").textContent = "The list of states could not be loaded. Close this and try again in a moment."; return; }
+  }
+  const h = parseHash();
+  $("cdState").innerHTML = '<option value="">Choose a state…</option>' + cdStates.map(a => `<option value="${a.state}">${esc(a.name)}</option>`).join("");
+  const cur = h.state || (h.counties && def && def.counties && def.counties[0] && def.counties[0].state);
+  if (cur) { $("cdState").value = cur; await showCounties(); if (h.state) syncCounties("all"); }
+}
+async function showCounties() {
+  const st = $("cdState").value; $("cdProblem").textContent = ""; $("cdUse").disabled = true;
+  if (!st) { $("cdCounties").hidden = true; return; }
+  try {
+    if (!cdCounties[st]) cdCounties[st] = (await getJSON(refQuery(2, { where: `state='${st}'`, outFields: "fips,countyname,state", returnGeometry: "false", orderByFields: "countyname" }))).features.map(f => f.attributes);
+  } catch (e) { $("cdCounties").hidden = true; $("cdProblem").textContent = "The counties could not be loaded. Choose the state again to retry."; return; }
+  const list = cdCounties[st];
+  $("cdCount").textContent = list.length; $("cdFilter").value = ""; $("cdAll").checked = false;
+  $("cdList").innerHTML = list.map(c => `<label><input type="checkbox" value="${esc(c.fips)}"> ${esc(c.countyname)}</label>`).join("");
+  $("cdCounties").hidden = false;
+  const h = parseHash(); if (h.counties) for (const b of $("cdList").querySelectorAll("input")) b.checked = h.counties.includes(b.value);
+  syncCounties();
+}
+function syncCounties(all) {
+  const boxes = [...$("cdList").querySelectorAll("input")];
+  if (all === "all") boxes.forEach(b => b.checked = true);
+  else if (all === "none") boxes.forEach(b => b.checked = false);
+  const n = boxes.filter(b => b.checked).length;
+  $("cdAll").checked = n > 0 && n === boxes.length;
+  $("cdUse").disabled = n === 0;
+}
+function useCounty() {
+  const boxes = [...$("cdList").querySelectorAll("input")], picked = boxes.filter(b => b.checked).map(b => b.value);
+  if (!picked.length) return;
+  const name = $("cdName").value.trim().slice(0, 80);
+  const spec = picked.length === boxes.length ? "&state=" + $("cdState").value : "&counties=" + picked.join(",");
+  $("countyDialog").close();
+  location.hash = "#" + layout + (textSize !== "normal" ? "&text=" + textSize : "") + spec + (name ? "&name=" + encodeURIComponent(name) : "");
+}
+$("cdState").onchange = showCounties;
+$("cdAll").onchange = () => syncCounties($("cdAll").checked ? "all" : "none");
+$("cdList").onchange = () => syncCounties();
+$("cdFilter").oninput = () => { const q = $("cdFilter").value.trim().toLowerCase(); for (const l of $("cdList").children) l.hidden = !!q && !l.textContent.toLowerCase().includes(q); };
+$("cdUse").onclick = useCounty;
+// "Coast only": ticks the counties that touch the ocean, so a state's coast can be watched without the whole state.
+$("cdCoast").onclick = async () => {
+  const st = $("cdState").value; if (!st) return;
+  const btn = $("cdCoast"); btn.disabled = true; $("cdProblem").textContent = "";
+  try {
+    const geo = await getJSON(refQuery(2, { where: `state='${st}'`, outFields: "fips,countyname,state", outSR: "4326", maxAllowableOffset: "0.02", f: "geojson" }));
+    const counties = (geo.features || []).map(CountyArea.prepare).filter(c => c.polys.length);
+    if (!(await markCoastalCounties(counties))) throw new Error("zones");
+    const coastal = new Set(counties.filter(c => c.coastal).map(c => c.fips));
+    if (!coastal.size) { $("cdProblem").textContent = "No county in this state touches the ocean coast (the Great Lakes are not counted). Tick counties by hand."; return; }
+    for (const b of $("cdList").querySelectorAll("input")) b.checked = coastal.has(b.value);
+    syncCounties();
+    const name = (cdStates.find(a => a.state === st) || {}).name || st;
+    if (!$("cdName").value.trim()) $("cdName").value = name + " coast";
+  } catch (e) { $("cdProblem").textContent = "Could not work out which counties are on the coast. Try again, or tick them by hand."; }
+  finally { btn.disabled = false; }
+};
+$("cdDefault").onclick = () => { $("countyDialog").close(); location.hash = "#" + layout + (textSize !== "normal" ? "&text=" + textSize : ""); };
+$("settingsArea").onclick = openCounty;
+
+// ---- The first-visit tour -------------------------------------------------
+// A short walk through what a new viewer needs to know. Shown once on each device (cw-tour), and again from Settings.
+const TOUR = [
+  { title: "Welcome to Coastal Watch", html: () => `<p>A watch-floor view of coastal flood hazards, built from public feeds: tide gauges, river gauges and wave buoys. It opens on the Oregon coast; you can choose another place.</p>
+    <p>Every card is one <b>Station</b> with its latest <b>Reading</b> and <b>how old it is</b>. The color is its flood level:</p>
+    <div class="chips">${chip("normal", "below flood")}${chip("action", "action")}${chip("minor", "minor")}${chip("moderate", "moderate")}${chip("major", "major")}${chip("nothr", "no threshold")}</div>
+    <p>A Station that is <b>late</b> looks ${chip("stale", "stale")} (dashed). Late is not the same as calm: check before you rely on it.</p>` },
+  { title: "Stations of concern, and which way it is moving", html: () => `<p>The bar near the top lists the Stations <b>at or above minor flood level</b> and those <b>forecast to reach it</b>. Open it first.</p>
+    <ul><li>Arrows show the <b>Trend</b>: rising, falling or steady.</li>
+      <li><b>Rising fast</b> (a river up 0.5 ft in an hour, or a tide gauge Surge up 0.4 ft) is flagged and pulses.</li>
+      <li><b>Trend graph</b> on a card shows the last 3 days. <b>Levels</b> shows where each flood level comes from.</li>
+      <li><b>Silent</b> Stations (no Reading in 24 hours) are counted in the menu bar and hidden until you ask.</li></ul>` },
+  { title: "Board, Map and Split", html: () => `<p>Use <b>Board</b>, <b>Map</b> or <b>Split</b> (Board and Map side by side, for a wide screen) at the top right. <b>Text</b> makes everything larger for a wall display.</p>
+    <p>On the Map, the switches add layers:</p>
+    <ul><li><b>NWS flood alerts</b>: shaded warnings, watches and advisories.</li>
+      <li><b>Atmospheric river · heavy rain</b>: the NWS heavy-rain outlook and CW3E's atmospheric river outlook.</li>
+      <li><b>Tsunami inundation</b>: DOGAMI's planning maps. What <i>could</i> happen, not a forecast.</li></ul>
+    <p>The <b>Map key</b> explains every symbol.</p>` },
+  { title: "Choose where to watch", html: () => `<p>On the Map, <b>Choose area</b> lets you drag a rectangle over any coast. <b>State / county</b> lets you pick a state and its counties (or the whole state).</p>
+    <p>A county on the <b>ocean coast</b> also takes in the wave buoys up to <b>100 nautical miles</b> out to sea. Tide and river gauges are the ones in the county.</p>
+    <p>Your choice is kept in the page address, so you can share the link.</p>` },
+  { title: "Reports, settings and practice", html: () => `<p><b>Sitrep</b> makes a PDF of the Stations of concern, high level or station by station, with a link to every source.</p>
+    <p><b>Settings</b> holds your own <b>Local levels</b> (for a Station with no published level), saving and loading your settings, the area, and this tour.</p>
+    <p>Not sure where to start? <b>Demo mode</b> fills the page with made-up Readings so you can try everything. Nothing in it is real.</p>
+    <p class="muted">The <a href="guide.html">Guide</a> explains Levels, Trends and Settings in more detail.</p>` },
+];
+let tourStep = 0;
+function showTourStep() {
+  const t = TOUR[tourStep], last = tourStep === TOUR.length - 1;
+  $("tourTitle").textContent = t.title;
+  $("tourBody").innerHTML = t.html();
+  $("tourDots").innerHTML = TOUR.map((_, i) => `<span class="${i === tourStep ? "on" : ""}"></span>`).join("");
+  $("tourCount").textContent = `${tourStep + 1} of ${TOUR.length}`;
+  $("tourBack").hidden = tourStep === 0;
+  $("tourNext").textContent = last ? "Finish" : "Next";
+  $("tourSkip").hidden = last;
+  let extra = $("tourDemo");
+  if (!extra) { extra = Object.assign(document.createElement("button"), { type: "button", id: "tourDemo", textContent: "Try demo mode" }); $("tourNext").before(extra); extra.onclick = () => { closeTour(); $("demoToggle").click(); }; }
+  extra.hidden = !last || demoOn;
+}
+function openTour() {
+  if ($("settingsDialog").open) $("settingsDialog").close();
+  tourStep = 0; showTourStep();
+  if (!$("tourDialog").open) $("tourDialog").showModal();
+}
+function closeTour() { store("cw-tour", "seen"); if ($("tourDialog").open) $("tourDialog").close(); }
+$("tourNext").onclick = () => { if (tourStep === TOUR.length - 1) closeTour(); else { tourStep++; showTourStep(); } };
+$("tourBack").onclick = () => { if (tourStep > 0) { tourStep--; showTourStep(); } };
+$("tourSkip").onclick = closeTour;
+for (const ev of ["cancel", "close"]) $("tourDialog").addEventListener(ev, () => store("cw-tour", "seen")); // Escape counts as seeing it
+$("settingsTour").onclick = openTour;
 // ---- Sitrep: a PDF report on the Stations of concern ---------------------
 // The words, numbers and links are worked out here from what is on screen; sitrep.js only lays them out.
 const SITREP_DEFAULTS = { flooding: true, possible: true, detail: "table", note: "",
-  show: { areas: true, alerts: true, ar: true, levels: true, trend: true, forecast: true, chart: true, links: true } };
+  show: { toc: true, map: true, areas: true, alerts: true, ar: true, levels: true, trend: true, forecast: true, chart: true, links: true } };
 let sitrepSaved = SITREP_DEFAULTS;
 function loadSitrepChoices() {
   try { const v = JSON.parse(recall("cw-sitrep") || "null"); if (v && typeof v === "object") sitrepSaved = { ...SITREP_DEFAULTS, ...v, show: { ...SITREP_DEFAULTS.show, ...(v.show || {}) } }; } catch (e) {}
@@ -2078,7 +2315,7 @@ function stationReport(e, a) {
     who: p.key === "nws" ? (/^NWS /.test(r.office || "") ? r.office.replace(/^NWS /, "") + " office flood levels" : "NWS forecast office flood levels") : WHO[p.key],
     none: !p.thr, replaced: !!p.replaced, result: p.level && p.level !== "normal" ? p.level : p.level === "normal" ? "below flood" : "",
     levels: p.thr ? LEVELS.slice(1).filter(k => p.thr[k] != null).map(k => [k, p.thr[k]]) : [] }));
-  return { key: keyOf(s), name: s.name, kind: s.kind, kindLabel: KIND_LABEL[s.kind], area: a.name, concern: e.c,
+  return { key: keyOf(s), lat: +s.lat, lon: +s.lon, name: s.name, kind: s.kind, kindLabel: KIND_LABEL[s.kind], area: a.name, concern: e.c,
     value: r.display, level: r.level, levelLabel: lvlText(r.level), forecastLevel: fj ? fj.level : null, stale: r.fresh === "stale",
     age: ageText(r.t), time: fmtDayTime.format(r.t), office: r.office || "", local: !!r.local, rapid: !!al,
     trend: tr ? trendText(tr, al) : "", detail: r.detail || "",
@@ -2143,6 +2380,7 @@ async function createSitrep() {
     }
     const data = sitrepData(choice, history);
     await sitrepExtras(data, choice);
+    if (choice.show.map) { status.textContent = "Making the map…"; data.map = await sitrepMap(data).catch(() => null); }
     const doc = Sitrep.build(jsPDF, data, { detail: choice.detail, show: choice.show });
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-") + "Z";
     const name = `coastal-watch-sitrep-${fileStem(def ? def.name : "area")}-${stamp}${demoOn ? "-DEMO" : ""}.pdf`;
@@ -2152,6 +2390,53 @@ async function createSitrep() {
     status.textContent = `Saved ${name} (${data.stations.length} Station${data.stations.length === 1 ? "" : "s"}, ${doc.getNumberOfPages()} page${doc.getNumberOfPages() === 1 ? "" : "s"}).`;
   } catch (e) { status.textContent = "Could not make the report: " + (e.message || e); }
   finally { btn.disabled = false; }
+}
+
+// The report's overview map: USGS Topo tiles stitched into one picture (the tiles allow reading from a page), with the Stations drawn on by
+// sitrep.js. If the tiles cannot be read, the report still places the Stations and says the base map is missing.
+const MAP_W = 1064, MAP_H = 460; // twice the size it is printed at
+const mercX = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
+const mercY = (lat, z) => { const r = Math.min(85, Math.max(-85, lat)) * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * 2 ** z; };
+const loadTile = url => new Promise(ok => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => ok(im); im.onerror = () => ok(null); im.src = url; });
+async function sitrepMap(data) {
+  const stations = data.stations.filter(o => Number.isFinite(o.lat) && Number.isFinite(o.lon));
+  const own = areas.flatMap(a => a.items.filter(x => !x.nearby).map(x => x.s)).filter(s => Number.isFinite(+s.lat) && Number.isFinite(+s.lon));
+  let [w, so, e, n] = stations.length ? [Math.min(...stations.map(o => o.lon)), Math.min(...stations.map(o => o.lat)), Math.max(...stations.map(o => o.lon)), Math.max(...stations.map(o => o.lat))]
+    : (def && def.bbox) || [-125.9, 42, -123.2, 46.4];
+  const padLon = Math.max(0.3, (e - w) * 0.3), padLat = Math.max(0.3, (n - so) * 0.3);
+  [w, so, e, n] = [w - padLon, so - padLat, e + padLon, n + padLat];
+  let z = 12; while (z > 3 && (mercX(e, z) - mercX(w, z) > MAP_W || mercY(so, z) - mercY(n, z) > MAP_H)) z--;
+  const left = (mercX(w, z) + mercX(e, z)) / 2 - MAP_W / 2, top = (mercY(n, z) + mercY(so, z)) / 2 - MAP_H / 2;
+  const fx = lon => (mercX(lon, z) - left) / MAP_W, fy = lat => (mercY(lat, z) - top) / MAP_H;
+  let image = null;
+  try {
+    const cv = Object.assign(document.createElement("canvas"), { width: MAP_W, height: MAP_H }), g = cv.getContext("2d");
+    g.fillStyle = "#e8ecef"; g.fillRect(0, 0, MAP_W, MAP_H);
+    const jobs = [], max = 2 ** z - 1;
+    for (let tx = Math.floor(left / 256); tx <= Math.floor((left + MAP_W) / 256); tx++)
+      for (let ty = Math.floor(top / 256); ty <= Math.floor((top + MAP_H) / 256); ty++)
+        if (tx >= 0 && ty >= 0 && tx <= max && ty <= max) jobs.push(loadTile(`https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/${z}/${ty}/${tx}`).then(im => ({ im, tx, ty })));
+    const got = await within(Promise.all(jobs), 10000);
+    for (const { im, tx, ty } of got) if (im) g.drawImage(im, tx * 256 - left, ty * 256 - top, 256, 256);
+    if (got.some(t => t.im)) image = cv.toDataURL("image/jpeg", 0.8);
+  } catch (err) { image = null; }
+  const C = COLORS();
+  const markers = stations.map((o, i) => ({ n: i + 1, fx: fx(o.lon), fy: fy(o.lat), color: o.concern === "possible" ? C.normal : C[o.level] || C.nothr }));
+  const inMap = p => p.fx >= 0 && p.fx <= 1 && p.fy >= 0 && p.fy <= 1;
+  const concernKeys = new Set(data.stations.map(o => o.key));
+  const others = own.filter(s => !concernKeys.has(keyOf(s))).slice(0, 400).map(s => ({ fx: fx(+s.lon), fy: fy(+s.lat) })).filter(inMap);
+  const outlines = [];
+  if (def && def.counties) for (const c of def.counties) for (const poly of c.polys) for (const ring of poly.slice(0, 1)) {
+    const step = Math.max(1, Math.floor(ring.length / 200)), pts = ring.filter((_, i) => i % step === 0 || i === ring.length - 1).map(([lo, la]) => [fx(lo), fy(la)]);
+    if (pts.some(([x, y]) => x > -0.5 && x < 1.5 && y > -0.5 && y < 1.5)) outlines.push(pts);
+  }
+  // Segments are clipped to the picture by drawing only those with both ends not far outside it.
+  const near = ([x, y]) => x > -2 && x < 3 && y > -2 && y < 3;
+  const clipped = outlines.map(r => r.filter(near));
+  const seen = new Set(); const key = [];
+  for (const k of markers) { const label = stations[k.n - 1].concern === "possible" ? "below flood now" : stations[k.n - 1].levelLabel; if (!seen.has(label)) { seen.add(label); key.push({ label, color: k.color }); } }
+  const credit = (image ? "Base map: USGS The National Map. " : "") + "Station positions are from each operator's own list." + (def && def.counties ? " Dashed outline: the chosen counties." : "");
+  return { image, w: MAP_W, h: MAP_H, markers: markers.filter(inMap), others, outlines: clipped, key, credit };
 }
 // The report's atmospheric river section: the heavy-rain outlook for the area, CW3E's newest AR Outlook, and links.
 // Either source that cannot be read is said so, never left out silently.
@@ -2194,7 +2479,7 @@ arDay = ["1", "2", "3", "4", "5"].includes(recall("cw-ar-day")) ? recall("cw-ar-
 tsunamiScenario = TSUNAMI.some(t => String(t.layer) === recall("cw-tsunami-scn")) ? recall("cw-tsunami-scn") : "77";
 legend();
 initialLayout();
-refresh();
+refresh().catch(() => {}).then(() => { if (!recall("cw-tour") && !demoOn) openTour(); });
 setInterval(refresh, REFRESH_MS);
 setInterval(() => areas.length && render(), 30000); // keep ages and stale marks current
 </script>
