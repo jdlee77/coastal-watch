@@ -26,8 +26,8 @@ const pdf = (d, o) => { const doc = Sitrep.build(jsPDF, d, o); return { doc, tex
 test("the three levels of detail give a one-page overview, an overview with a table, and a block for each Station", () => {
   const a = pdf(data(), { detail: "overview" }), b = pdf(data(), { detail: "table" }), c = pdf(data(), { detail: "full" });
   assert.strictEqual(a.doc.getNumberOfPages(), 1);
-  assert.ok(!a.text.includes("(Astoria)"), "the overview names no Station");
-  assert.ok(b.text.includes("(Astoria)") && !b.text.includes("Station detail"));
+  assert.ok(!a.text.includes("Astoria"), "the overview names no Station");
+  assert.ok(b.text.includes("(1. Astoria)") && !b.text.includes("Station detail"));
   assert.ok(c.text.includes("Station detail") && c.text.includes("Reading time: Sat, 10:04 AM PST"));
   assert.ok(c.doc.getNumberOfPages() > b.doc.getNumberOfPages());
 });
@@ -70,4 +70,81 @@ test("signs the built-in PDF font cannot draw are swapped for plain ones", () =>
 test("the notes and page numbers are printed", () => {
   const { text } = pdf(data({ note: "For the 6 PM briefing" }), { detail: "table" });
   assert.ok(text.includes("For the 6 PM briefing") && text.includes("Page 1 of 1"));
+});
+
+// ---- Contents and the map overview ----
+const JPEG = "data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAQACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD0Siiiuw5AooooA//Z";
+const map = over => ({ image: JPEG, w: 1064, h: 540, markers: [{ n: 1, fx: 0.3, fy: 0.4, color: "#ff9f1a" }, { n: 2, fx: 0.6, fy: 0.5, color: "#2e7d32" }],
+  others: [{ fx: 0.2, fy: 0.2 }], outlines: [[[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9], [0.1, 0.1]]], key: [{ label: "minor", color: "#ff9f1a" }],
+  credit: "Base map: USGS The National Map.", ...over });
+const many = n => Array.from({ length: n }, (_, i) => station("Station number " + (i + 1)));
+const linkPages = text => [...text.matchAll(/\/Subtype \/Link [^>]*\/Dest \[/g)].length; // jumps inside the report (not the bookmarks, not web links)
+
+test("the contents list each part of the report, with its page, and each line is a jump to that page", () => {
+  const { doc, text } = pdf(data({ map: map() }), { detail: "full" });
+  assert.ok(text.includes("(Contents)"));
+  for (const t of ["Summary", "Map overview", "Coastal areas", "NWS flood alerts", "Stations of concern", "Station detail", "Sources and notes"]) assert.ok(text.includes(`(${t})`), t);
+  assert.ok(linkPages(text) >= 7, "a jump for each line");
+  assert.ok(doc.getNumberOfPages() > 2);
+  // The last page is the one the contents give for Sources and notes.
+  const n = doc.getNumberOfPages();
+  doc.setPage(1);
+  assert.ok(text.includes(`(${n})`), "the page number of Sources and notes is printed");
+});
+
+test("full detail lists each Station in the contents, numbered, and the PDF has bookmarks for the parts and the Stations", () => {
+  const { text } = pdf(data({ map: map() }), { detail: "full" });
+  assert.ok(text.includes("(1. Astoria)") && text.includes("(2. Garibaldi)"));
+  assert.ok(text.includes("/Type /Outlines"));
+  assert.ok((text.match(/\/Title \(/g) || []).length >= 9, "bookmarks for parts and Stations");
+});
+
+test("a long list of Stations is cut off in the contents at 40, and says the bookmarks have the rest", () => {
+  const { text } = pdf(data({ stations: many(55), summary: { total: 55, byLevel: {} }, map: null }), { detail: "full" });
+  assert.ok(text.includes("(40. Station number 40)"));
+  assert.ok(text.includes("and 15 more: see the bookmarks"));
+  assert.ok(text.includes("(55. Station number 55)"), "the bookmarks and the block still have number 55");
+});
+
+test("the contents can be left out", () => {
+  const { text } = pdf(data({ map: map() }), { detail: "full", show: { toc: false } });
+  assert.ok(!text.includes("(Contents)"));
+});
+
+test("the overview map prints the picture, a marker for each Station of concern and the credit", () => {
+  const { text } = pdf(data({ map: map() }), { detail: "table" });
+  assert.ok(text.includes("/Subtype /Image"));
+  assert.ok(text.includes("(Base map: USGS The National Map.)"));
+  assert.ok(text.includes("(1)") && text.includes("(2)"));
+});
+
+test("in full detail each marker jumps to its Station's block, and in the table it does not", () => {
+  const full = pdf(data({ map: map() }), { detail: "full" }).text, table = pdf(data({ map: map() }), { detail: "table" }).text;
+  // Full: 7 lines of contents + 2 Stations in the contents + 2 markers. Table: 6 lines of contents, no Station blocks to jump to.
+  assert.strictEqual(linkPages(full), 11);
+  assert.strictEqual(linkPages(table), 6);
+});
+
+test("when the base map could not be loaded the report says so and still places the Stations", () => {
+  const { text } = pdf(data({ map: map({ image: null }) }), { detail: "table" });
+  assert.ok(!text.includes("/Subtype /Image"));
+  assert.ok(text.includes("The base map could not be loaded"));
+  assert.ok(text.includes("(1)"));
+});
+
+test("the map can be left out, and a report with no map leaves it out", () => {
+  assert.ok(!pdf(data({ map: map() }), { detail: "table", show: { map: false } }).text.includes("(Map overview)"));
+  assert.ok(!pdf(data({ map: null }), { detail: "table" }).text.includes("(Map overview)"));
+});
+
+test("the pages in the contents are the pages the headings are on: in order, within the report, and the Stations after Station detail", () => {
+  const { doc } = pdf(data({ stations: many(30), summary: { total: 30, byLevel: {} }, map: map() }), { detail: "full" });
+  const m = doc.cwMarks, pages = doc.getNumberOfPages();
+  assert.ok(m.length >= 33);
+  for (let i = 1; i < m.length; i++) assert.ok(m[i].page >= m[i - 1].page, m[i].title + " is not before the heading above it");
+  assert.ok(m.every(x => x.page >= 1 && x.page <= pages));
+  assert.ok(m.find(x => x.id === "st29").page > m.find(x => x.id === "detail").page);
+  assert.strictEqual(m.find(x => x.id === "sources").page, pages);
+  // Printing the page numbers moves nothing: building again gives the same pages.
+  assert.deepStrictEqual(pdf(data({ stations: many(30), summary: { total: 30, byLevel: {} }, map: map() }), { detail: "full" }).doc.cwMarks, m);
 });

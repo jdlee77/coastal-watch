@@ -423,11 +423,13 @@ footer a { color: inherit; }
     <label class="opt"><input type="checkbox" id="srFlooding" checked> At or above minor flood level now</label>
     <label class="opt"><input type="checkbox" id="srPossible" checked> Below it now, but forecast to reach it</label>
     <h3>How much detail</h3>
-    <label class="opt"><input type="radio" name="srDetail" value="overview"> <span><b>High level:</b> one or two pages with the counts, the status of each Coastal area, the NWS flood alerts and the heavy-rain outlook</span></label>
+    <label class="opt"><input type="radio" name="srDetail" value="overview"> <span><b>High level:</b> a few pages with the contents, counts, map, the status of each Coastal area, the NWS flood alerts and the heavy-rain outlook</span></label>
     <label class="opt"><input type="radio" name="srDetail" value="table" checked> <span><b>Overview and a table</b> with one row for each Station</span></label>
     <label class="opt"><input type="radio" name="srDetail" value="full"> <span><b>Full detail:</b> a block for each Station</span></label>
     <h3>Include</h3>
     <div id="srShow">
+      <label class="opt"><input type="checkbox" data-sr="toc" checked> Table of contents (each line jumps to its page)</label>
+      <label class="opt"><input type="checkbox" data-sr="map" checked> Map overview of the Stations of concern</label>
       <label class="opt"><input type="checkbox" data-sr="areas" checked> Status of each Coastal area</label>
       <label class="opt"><input type="checkbox" data-sr="alerts" checked> NWS flood alerts</label>
       <label class="opt"><input type="checkbox" data-sr="ar" checked> Atmospheric river and heavy-rain outlook</label>
@@ -2263,7 +2265,7 @@ $("settingsTour").onclick = openTour;
 // ---- Sitrep: a PDF report on the Stations of concern ---------------------
 // The words, numbers and links are worked out here from what is on screen; sitrep.js only lays them out.
 const SITREP_DEFAULTS = { flooding: true, possible: true, detail: "table", note: "",
-  show: { areas: true, alerts: true, ar: true, levels: true, trend: true, forecast: true, chart: true, links: true } };
+  show: { toc: true, map: true, areas: true, alerts: true, ar: true, levels: true, trend: true, forecast: true, chart: true, links: true } };
 let sitrepSaved = SITREP_DEFAULTS;
 function loadSitrepChoices() {
   try { const v = JSON.parse(recall("cw-sitrep") || "null"); if (v && typeof v === "object") sitrepSaved = { ...SITREP_DEFAULTS, ...v, show: { ...SITREP_DEFAULTS.show, ...(v.show || {}) } }; } catch (e) {}
@@ -2313,7 +2315,7 @@ function stationReport(e, a) {
     who: p.key === "nws" ? (/^NWS /.test(r.office || "") ? r.office.replace(/^NWS /, "") + " office flood levels" : "NWS forecast office flood levels") : WHO[p.key],
     none: !p.thr, replaced: !!p.replaced, result: p.level && p.level !== "normal" ? p.level : p.level === "normal" ? "below flood" : "",
     levels: p.thr ? LEVELS.slice(1).filter(k => p.thr[k] != null).map(k => [k, p.thr[k]]) : [] }));
-  return { key: keyOf(s), name: s.name, kind: s.kind, kindLabel: KIND_LABEL[s.kind], area: a.name, concern: e.c,
+  return { key: keyOf(s), lat: +s.lat, lon: +s.lon, name: s.name, kind: s.kind, kindLabel: KIND_LABEL[s.kind], area: a.name, concern: e.c,
     value: r.display, level: r.level, levelLabel: lvlText(r.level), forecastLevel: fj ? fj.level : null, stale: r.fresh === "stale",
     age: ageText(r.t), time: fmtDayTime.format(r.t), office: r.office || "", local: !!r.local, rapid: !!al,
     trend: tr ? trendText(tr, al) : "", detail: r.detail || "",
@@ -2378,6 +2380,7 @@ async function createSitrep() {
     }
     const data = sitrepData(choice, history);
     await sitrepExtras(data, choice);
+    if (choice.show.map) { status.textContent = "Making the map…"; data.map = await sitrepMap(data).catch(() => null); }
     const doc = Sitrep.build(jsPDF, data, { detail: choice.detail, show: choice.show });
     const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-") + "Z";
     const name = `coastal-watch-sitrep-${fileStem(def ? def.name : "area")}-${stamp}${demoOn ? "-DEMO" : ""}.pdf`;
@@ -2387,6 +2390,53 @@ async function createSitrep() {
     status.textContent = `Saved ${name} (${data.stations.length} Station${data.stations.length === 1 ? "" : "s"}, ${doc.getNumberOfPages()} page${doc.getNumberOfPages() === 1 ? "" : "s"}).`;
   } catch (e) { status.textContent = "Could not make the report: " + (e.message || e); }
   finally { btn.disabled = false; }
+}
+
+// The report's overview map: USGS Topo tiles stitched into one picture (the tiles allow reading from a page), with the Stations drawn on by
+// sitrep.js. If the tiles cannot be read, the report still places the Stations and says the base map is missing.
+const MAP_W = 1064, MAP_H = 460; // twice the size it is printed at
+const mercX = (lon, z) => (lon + 180) / 360 * 256 * 2 ** z;
+const mercY = (lat, z) => { const r = Math.min(85, Math.max(-85, lat)) * Math.PI / 180; return (1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2 * 256 * 2 ** z; };
+const loadTile = url => new Promise(ok => { const im = new Image(); im.crossOrigin = "anonymous"; im.onload = () => ok(im); im.onerror = () => ok(null); im.src = url; });
+async function sitrepMap(data) {
+  const stations = data.stations.filter(o => Number.isFinite(o.lat) && Number.isFinite(o.lon));
+  const own = areas.flatMap(a => a.items.filter(x => !x.nearby).map(x => x.s)).filter(s => Number.isFinite(+s.lat) && Number.isFinite(+s.lon));
+  let [w, so, e, n] = stations.length ? [Math.min(...stations.map(o => o.lon)), Math.min(...stations.map(o => o.lat)), Math.max(...stations.map(o => o.lon)), Math.max(...stations.map(o => o.lat))]
+    : (def && def.bbox) || [-125.9, 42, -123.2, 46.4];
+  const padLon = Math.max(0.3, (e - w) * 0.3), padLat = Math.max(0.3, (n - so) * 0.3);
+  [w, so, e, n] = [w - padLon, so - padLat, e + padLon, n + padLat];
+  let z = 12; while (z > 3 && (mercX(e, z) - mercX(w, z) > MAP_W || mercY(so, z) - mercY(n, z) > MAP_H)) z--;
+  const left = (mercX(w, z) + mercX(e, z)) / 2 - MAP_W / 2, top = (mercY(n, z) + mercY(so, z)) / 2 - MAP_H / 2;
+  const fx = lon => (mercX(lon, z) - left) / MAP_W, fy = lat => (mercY(lat, z) - top) / MAP_H;
+  let image = null;
+  try {
+    const cv = Object.assign(document.createElement("canvas"), { width: MAP_W, height: MAP_H }), g = cv.getContext("2d");
+    g.fillStyle = "#e8ecef"; g.fillRect(0, 0, MAP_W, MAP_H);
+    const jobs = [], max = 2 ** z - 1;
+    for (let tx = Math.floor(left / 256); tx <= Math.floor((left + MAP_W) / 256); tx++)
+      for (let ty = Math.floor(top / 256); ty <= Math.floor((top + MAP_H) / 256); ty++)
+        if (tx >= 0 && ty >= 0 && tx <= max && ty <= max) jobs.push(loadTile(`https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/${z}/${ty}/${tx}`).then(im => ({ im, tx, ty })));
+    const got = await within(Promise.all(jobs), 10000);
+    for (const { im, tx, ty } of got) if (im) g.drawImage(im, tx * 256 - left, ty * 256 - top, 256, 256);
+    if (got.some(t => t.im)) image = cv.toDataURL("image/jpeg", 0.8);
+  } catch (err) { image = null; }
+  const C = COLORS();
+  const markers = stations.map((o, i) => ({ n: i + 1, fx: fx(o.lon), fy: fy(o.lat), color: o.concern === "possible" ? C.normal : C[o.level] || C.nothr }));
+  const inMap = p => p.fx >= 0 && p.fx <= 1 && p.fy >= 0 && p.fy <= 1;
+  const concernKeys = new Set(data.stations.map(o => o.key));
+  const others = own.filter(s => !concernKeys.has(keyOf(s))).slice(0, 400).map(s => ({ fx: fx(+s.lon), fy: fy(+s.lat) })).filter(inMap);
+  const outlines = [];
+  if (def && def.counties) for (const c of def.counties) for (const poly of c.polys) for (const ring of poly.slice(0, 1)) {
+    const step = Math.max(1, Math.floor(ring.length / 200)), pts = ring.filter((_, i) => i % step === 0 || i === ring.length - 1).map(([lo, la]) => [fx(lo), fy(la)]);
+    if (pts.some(([x, y]) => x > -0.5 && x < 1.5 && y > -0.5 && y < 1.5)) outlines.push(pts);
+  }
+  // Segments are clipped to the picture by drawing only those with both ends not far outside it.
+  const near = ([x, y]) => x > -2 && x < 3 && y > -2 && y < 3;
+  const clipped = outlines.map(r => r.filter(near));
+  const seen = new Set(); const key = [];
+  for (const k of markers) { const label = stations[k.n - 1].concern === "possible" ? "below flood now" : stations[k.n - 1].levelLabel; if (!seen.has(label)) { seen.add(label); key.push({ label, color: k.color }); } }
+  const credit = (image ? "Base map: USGS The National Map. " : "") + "Station positions are from each operator's own list." + (def && def.counties ? " Dashed outline: the chosen counties." : "");
+  return { image, w: MAP_W, h: MAP_H, markers: markers.filter(inMap), others, outlines: clipped, key, credit };
 }
 // The report's atmospheric river section: the heavy-rain outlook for the area, CW3E's newest AR Outlook, and links.
 // Either source that cannot be read is said so, never left out silently.

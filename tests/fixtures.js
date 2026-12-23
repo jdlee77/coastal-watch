@@ -38,7 +38,7 @@ async function useFixtures(page, { edit = null, tiles = "ok", moment = null } = 
   await page.route(url => !/^http:\/\/localhost:8787\//.test(url.href) || url.pathname.endsWith("/data/waves.json"), async route => {
     const url = route.request().url();
     if (url.includes("basemap.nationalmap.gov") || url.includes("gis.dogami.oregon.gov")) {
-      return tiles === "fail" ? route.abort() : route.fulfill({ status: 200, contentType: "image/png", body: TILE });
+      return tiles === "fail" ? route.abort() : route.fulfill({ status: 200, contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: TILE });
     }
     const key = fixtureKey(url);
     if (!key || !fs.existsSync(path.join(DIR, key))) return route.abort();

@@ -105,7 +105,7 @@ _Avoid_: flood outlook (the NWS has a separate Flood Hazard Outlook), flood fore
 CW3E's (Scripps) text forecast of atmospheric rivers heading for the U.S. West Coast, read from its public feed and shown in a dialog and in the Sitrep, with links to CW3E's maps (which are pictures only, so not drawn here).
 
 **Sitrep**:
-A PDF report on the Stations of concern as they are on screen when it is made, at a chosen level of detail, with every source a clickable link. A snapshot, not a live product; it carries the time it was made and the data's age, and says it is not an official warning product.
+A PDF report on the Stations of concern as they are on screen when it is made, at a chosen level of detail, with every source a clickable link. Opens with a table of contents and a map overview (numbered markers, the same numbers as the Station list). A snapshot, not a live product; it carries the time it was made and the data's age, and says it is not an official warning product.
 _Avoid_: briefing (the watch floor's own product), export (it is a report, not the data)
 
 **Offshore reach**:

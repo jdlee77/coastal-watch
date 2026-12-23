@@ -1952,7 +1952,7 @@ test.describe("Sitrep", () => {
     const { name, text } = await makePdf(page);
     expect(name).toMatch(/^coastal-watch-sitrep-oregon-coast-\d{8}-\d{4}Z\.pdf$/);
     expect(text.startsWith("%PDF")).toBe(true);
-    expect(text).toContain("(Wilson River near Tillamook)");
+    expect(text).toContain("(1. Wilson River near Tillamook)");
     expect(text).toContain("/URI (https://waterdata.usgs.gov/monitoring-location/USGS-14301500/)"); // the Station's name in the table
     await expect(page.locator("#srStatus")).toContainText("Saved");
     await page.locator('input[name="srDetail"][value="full"]').check();
@@ -1961,12 +1961,12 @@ test.describe("Sitrep", () => {
     expect(full.text).toContain("/URI (https://api.water.noaa.gov/nwps/v1/gauges/TLMO3/stageflow/observed)");
   });
 
-  test("High level is a page or two with no Station detail; Full detail has a block for each Station with levels, a forecast and a chart", async ({ page }) => {
+  test("High level has no Station detail; Full detail has a block for each Station with levels, a forecast and a chart", async ({ page }) => {
     await openSitrep(page);
     await page.locator('input[name="srDetail"][value="overview"]').check();
     const a = await makePdf(page);
-    expect(a.text).not.toContain("(Wilson River near Tillamook)");
-    expect(a.text).toMatch(/Page 1 of [12]\b/);
+    expect(a.text).not.toMatch(/Wilson River near Tillamook\)/);
+    expect(a.text).toMatch(/Page 1 of [1-4]\b/);
     await page.locator('input[name="srDetail"][value="full"]').check();
     const b = await makePdf(page);
     expect(b.text).toContain("Station detail");
@@ -1990,7 +1990,7 @@ test.describe("Sitrep", () => {
     await openSitrep(page);
     await page.locator("#srFlooding").uncheck();
     const { text } = await makePdf(page);
-    expect(text).not.toContain("(Wilson River near Tillamook)");
+    expect(text).not.toMatch(/Wilson River near Tillamook\)/);
     expect(text).toContain("No Station is at, or forecast to reach, its minor flood level.");
   });
 
@@ -2014,7 +2014,7 @@ test.describe("Sitrep", () => {
     await page.route(/nwps\/v1\/gauges\/TLMO3\/stageflow$/, r => r.abort());
     await page.locator('input[name="srDetail"][value="full"]').check();
     const { text } = await makePdf(page);
-    expect(text).toContain("(Wilson River near Tillamook)");
+    expect(text).toContain("(1. Wilson River near Tillamook)");
     expect(text).not.toContain("Solid: Readings");
   });
 
@@ -2032,6 +2032,38 @@ test.describe("Sitrep", () => {
     const pages = +text.match(/Page 1 of (\d+)/)[1];
     expect((text.match(/DEMO - MADE-UP DATA/g) || []).length).toBe(pages);
     expect(text).not.toMatch(/stationhome|monitoring-location|water\.noaa\.gov\/gauges|station_page/);
+  });
+
+  test("the report has a contents page with jumps and a map overview of the Stations of concern", async ({ page }) => {
+    await openSitrep(page);
+    await page.locator('input[name="srDetail"][value="full"]').check();
+    const { text } = await makePdf(page);
+    expect(text).toContain("(Contents)");
+    expect(text).toContain("(Map overview)");
+    expect(text).toContain("/Subtype /Image"); // the base map picture
+    expect(text).toContain("(Base map: USGS The National Map.");
+    expect(text).toContain("/Type /Outlines"); // bookmarks
+    expect(text).toMatch(/\(1\. Wilson River near Tillamook\)/);
+  });
+
+  test("with the base map unavailable the report still places the Stations and says so", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await openWith(page, "#board", [[/gauges\/TLMO3\/stageflow$/, stageflow]], { ...flooding, tiles: "fail" });
+    await page.locator("#sitrepOpen").click();
+    const { text } = await makePdf(page);
+    expect(text).not.toContain("/Subtype /Image");
+    expect(text).toContain("The base map could not be loaded");
+    expect(text).not.toContain("(Base map: USGS");
+  });
+
+  test("the contents and the map can each be left out", async ({ page }) => {
+    await openSitrep(page);
+    await page.locator('#srShow [data-sr="toc"]').uncheck();
+    await page.locator('#srShow [data-sr="map"]').uncheck();
+    const { text } = await makePdf(page);
+    expect(text).not.toContain("(Contents)");
+    expect(text).not.toContain("(Map overview)");
+    expect(text).not.toContain("/Subtype /Image");
   });
 
   test("the Sitrep button fits on the menu bar, and the dialog closes", async ({ page }) => {
