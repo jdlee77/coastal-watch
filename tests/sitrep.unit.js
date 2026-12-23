@@ -148,3 +148,23 @@ test("the pages in the contents are the pages the headings are on: in order, wit
   // Printing the page numbers moves nothing: building again gives the same pages.
   assert.deepStrictEqual(pdf(data({ stations: many(30), summary: { total: 30, byLevel: {} }, map: map() }), { detail: "full" }).doc.cwMarks, m);
 });
+
+test("a county outline that runs far past the map is cut at the map's edge, in the lines themselves", () => {
+  // Segments: inside, crossing out, wholly outside, and passing right through.
+  assert.deepStrictEqual(Sitrep.clipSegment(0.2, 0.2, 0.4, 0.4), [0.2, 0.2, 0.4, 0.4]);
+  const out = Sitrep.clipSegment(0.5, 0.5, 3, 0.5); assert.deepStrictEqual(out, [0.5, 0.5, 1, 0.5]);
+  assert.strictEqual(Sitrep.clipSegment(2, 2, 3, 3), null);
+  assert.deepStrictEqual(Sitrep.clipSegment(-1, 0.5, 2, 0.5), [0, 0.5, 1, 0.5]);
+  assert.strictEqual(Sitrep.clipSegment(-1, -1, -0.5, 2), null);
+});
+
+test("the map's pictures and lines stay inside the map even when the outline is huge, and the PDF does not depend on a clipping path", () => {
+  const big = map({ outlines: [[[-40, -40], [50, -30], [60, 70], [-30, 80], [-40, -40]]], markers: [], others: [] });
+  const { text } = pdf(data({ map: big }), { detail: "table" });
+  assert.ok(!/ W n\b/.test(text), "no clipping path");
+  // Every dashed line is drawn between two points inside the map's rectangle (the page is 612 x 792 points, map 532 wide).
+  const content = text.slice(text.indexOf("stream"));
+  const nums = [...content.matchAll(/(-?[\d.]+) (-?[\d.]+) m\n(-?[\d.]+) (-?[\d.]+) l\nS/g)];
+  assert.ok(nums.length > 0, "the test finds the drawn lines");
+  for (const m of nums) for (const v of [m[1], m[3]]) assert.ok(+v >= 39 && +v <= 573, "x " + v + " is inside the page margins");
+});
