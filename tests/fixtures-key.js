@@ -29,6 +29,10 @@ function fixtureKey(url) {
   if (u.pathname.endsWith("/data/waves.json")) return "waves.json";
   // NWS watch/warning/advisory map service: flood alerts for the area.
   if (u.hostname === "mapservices.weather.noaa.gov" && u.pathname.endsWith("/WWA/watch_warn_adv/MapServer/1/query")) return "nws-alerts.json";
+  // NWS Weather Prediction Center Excessive Rainfall Outlook: one file for each forecast day (service layers 0 to 4).
+  if ((m = u.pathname.match(/\/wpc_precip_hazards\/MapServer\/(\d)\/query$/))) return `wpc-ero-day${+m[1] + 1}.json`;
+  // CW3E's AR Outlook posts, from its public WordPress feed.
+  if (u.hostname === "cw3e.ucsd.edu" && u.pathname.endsWith("/wp-json/wp/v2/posts")) return "cw3e-ar-outlook.json";
   // CDIP's data server answers in text and XML; these fixtures are kept as text.
   if (u.hostname === "thredds.cdip.ucsd.edu") {
     if (u.pathname.endsWith("/catalog/cdip/realtime/catalog.xml")) return "cdip-catalog.xml";

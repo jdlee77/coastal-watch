@@ -33,3 +33,8 @@ Three safeguards keep Local levels from passing as official:
 - A river gauge that USGS does not measure has no Trend, though its graph still opens from NWS's record.
 - A tide gauge's Trend mostly follows the tide (rising for about six hours, then falling); Surge shows the departure from the tide.
 - The page now reads one more host, `api.waterdata.usgs.gov` (river records and which streams are tidal), without a key. Its anonymous rate limit is far above one request per 5 minutes per screen.
+
+## Addendum: heavy-rain outlook and Sitrep
+
+- The Map's atmospheric river layer draws the NWS Excessive Rainfall Outlook (an NWS map service, as polygons) and reads CW3E's AR Outlook from its public WordPress feed. No allowed public service draws water vapor transport (IVT) as data, so those maps are linked, not drawn. The page now reads two more hosts without a key: `mapservices.weather.noaa.gov` (already read for alerts) and `cw3e.ucsd.edu`.
+- The Sitrep builds its PDF in the browser with jsPDF (MIT), vendored in `vendor/jspdf/` and loaded only when a report is made, so the page itself stays a single light page. Rejected: a server that makes PDFs (needs hosting and would see the viewer's choices), and the browser's print-to-PDF (cannot make the per-Station detail, charts or link annotations reliably).

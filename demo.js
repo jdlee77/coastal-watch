@@ -121,7 +121,24 @@
     ] };
   }
 
-  const api = { scenario, alertsAt };
+  // Made-up heavy-rain outlooks for days 1 to 5 over the north coast (GeoJSON shaped like the NWS map service's answer).
+  function eroDays(now) {
+    const box = (w, s, e, n) => ({ type: "Polygon", coordinates: [[[w, s], [e, s], [e, n], [w, n], [w, s]]] });
+    const f = (dn, valid, geometry) => ({ type: "Feature", geometry, properties: { dn, valid_time: valid, issue_time: new Date(now).toISOString() } });
+    return [
+      { features: [f(2, "DEMO day 1", box(-124.6, 44.6, -123.4, 46.2)), f(3, "DEMO day 1", box(-124.3, 45.0, -123.7, 45.9))] },
+      { features: [f(2, "DEMO day 2", box(-124.8, 43.2, -123.6, 45.4))] },
+      { features: [f(1, "DEMO day 3", box(-124.8, 42.2, -123.8, 44.0))] },
+      { features: [] }, { features: [] },
+    ];
+  }
+  // A made-up AR Outlook, marked as such in its title.
+  function arPost(now) {
+    return { title: "DEMO: made-up AR Outlook", date: new Date(now).toISOString(), link: "",
+      text: "This outlook is made up for Demo mode. An atmospheric river is imagined to reach the north Oregon coast tomorrow and move south, ranking AR 3 (strong) at its peak, with 3 to 5 inches of rain on the coast range." };
+  }
+
+  const api = { scenario, alertsAt, eroDays, arPost };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.Demo = api;
 })(this);

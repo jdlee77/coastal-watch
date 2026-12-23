@@ -97,6 +97,17 @@ _Avoid_: Area of concern (that is the Area of responsibility), alert, alarm
 A way of opening the page with made-up Readings and flood alerts, to show what it does (training, briefings). Entered with the button in Settings or `#demo` in the web address. Every screen is marked DEMO, the page reads no real feed, and Demo Stations carry their own IDs so nothing set in a demo touches a real Station. Not for use as a stand-in for real conditions.
 _Avoid_: simulation, test mode, exercise (an exercise is a real drill with real feeds)
 
+**Heavy-rain outlook**:
+The NWS Weather Prediction Center's Excessive Rainfall Outlook for days 1 to 5: shaded areas where rain heavy enough to cause flash flooding is forecast, in four categories (Marginal, Slight, Moderate, High). Part of the Map's Atmospheric river layer. A forecast of rain, not of flooding at a Station; it does not change a Station's color or Area status.
+_Avoid_: flood outlook (the NWS has a separate Flood Hazard Outlook), flood forecast
+
+**AR outlook**:
+CW3E's (Scripps) text forecast of atmospheric rivers heading for the U.S. West Coast, read from its public feed and shown in a dialog and in the Sitrep, with links to CW3E's maps (which are pictures only, so not drawn here).
+
+**Sitrep**:
+A PDF report on the Stations of concern as they are on screen when it is made, at a chosen level of detail, with every source a clickable link. A snapshot, not a live product; it carries the time it was made and the data's age, and says it is not an official warning product.
+_Avoid_: briefing (the watch floor's own product), export (it is a report, not the data)
+
 **Tsunami inundation layer**:
 DOGAMI's planning map of the ground a modeled tsunami would flood, one earthquake scenario at a time (Cascadia XL1 by default). A Map switch, off by default, read as a picture from DOGAMI's statewide tsunami map service. It is a what-if map, not a forecast or a Reading, and it does not change a Station's color or Area status.
 _Avoid_: Flood map (no storm-surge or high-tide flood map exists for Oregon), evacuation zone (DOGAMI's separate product)
