@@ -108,6 +108,13 @@ CW3E's (Scripps) text forecast of atmospheric rivers heading for the U.S. West C
 A PDF report on the Stations of concern as they are on screen when it is made, at a chosen level of detail, with every source a clickable link. A snapshot, not a live product; it carries the time it was made and the data's age, and says it is not an official warning product.
 _Avoid_: briefing (the watch floor's own product), export (it is a report, not the data)
 
+**Offshore reach**:
+For a county chosen as an Area of responsibility that is on the ocean coast: wave buoys up to 100 nautical miles from the county are part of the area. Wave buoys only; tide and river gauges must be in the county (a tide gauge within 3 miles, for piers and bays). A county is "on the ocean coast" when it touches an NWS ocean coastal-waters zone; the Great Lakes are not the ocean.
+_Avoid_: buffer, marine zone (the NWS zones are only how a coastal county is recognised)
+
+**Tour**:
+The short first-visit walk-through of the page, once on each device, and again from Settings.
+
 **Tsunami inundation layer**:
 DOGAMI's planning map of the ground a modeled tsunami would flood, one earthquake scenario at a time (Cascadia XL1 by default). A Map switch, off by default, read as a picture from DOGAMI's statewide tsunami map service. It is a what-if map, not a forecast or a Reading, and it does not change a Station's color or Area status.
 _Avoid_: Flood map (no storm-surge or high-tide flood map exists for Oregon), evacuation zone (DOGAMI's separate product)

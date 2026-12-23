@@ -1534,6 +1534,244 @@ test.describe("Atmospheric river and heavy rain", () => {
   });
 });
 
+test.describe("First-visit tour", () => {
+  test.use({ storageState: { cookies: [], origins: [] } }); // a first visit: nothing remembered
+  const dlg = page => page.locator("#tourDialog");
+  const first = async page => { await page.setViewportSize(DESK); await useFixtures(page); await page.goto("/#board"); };
+
+  test("opens by itself on a first visit, after the page has loaded, and walks through five steps", async ({ page }) => {
+    await first(page);
+    await expect(dlg(page)).toBeVisible();
+    await expect(page.locator("#updated")).toContainText("Refreshed"); // the page behind it is loaded
+    await expect(page.locator("#tourTitle")).toHaveText("Welcome to Coastal Watch");
+    await expect(page.locator("#tourCount")).toHaveText("1 of 5");
+    await expect(page.locator("#tourBack")).toBeHidden();
+    for (let i = 2; i <= 5; i++) { await page.locator("#tourNext").click(); await expect(page.locator("#tourCount")).toHaveText(`${i} of 5`); }
+    await expect(page.locator("#tourTitle")).toHaveText("Reports, settings and practice");
+    await expect(page.locator("#tourNext")).toHaveText("Finish");
+    await expect(page.locator("#tourSkip")).toBeHidden();
+    await page.locator("#tourBack").click();
+    await expect(page.locator("#tourCount")).toHaveText("4 of 5");
+  });
+
+  test("the steps name the things a viewer needs: levels, stale, Stations of concern, layers, areas, Sitrep, Demo mode", async ({ page }) => {
+    await first(page);
+    await expect(dlg(page)).toBeVisible();
+    const seen = [];
+    for (let i = 0; i < 5; i++) { seen.push(await page.locator("#tourBody").innerText()); if (i < 4) await page.locator("#tourNext").click(); }
+    const all = seen.join(" ").toLowerCase();
+    for (const w of ["below flood", "stale", "stations of concern", "rising fast", "atmospheric river", "tsunami", "state / county", "100 nautical miles", "sitrep", "local levels", "demo mode"]) expect(all, w).toContain(w);
+  });
+
+  test("Finish closes it, and it does not open again on the next visit", async ({ page }) => {
+    await first(page);
+    for (let i = 0; i < 4; i++) await page.locator("#tourNext").click();
+    await page.locator("#tourNext").click();
+    await expect(dlg(page)).not.toBeVisible();
+    await page.reload();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(dlg(page)).not.toBeVisible();
+  });
+
+  test("Skip tour and Escape both count as seen", async ({ page }) => {
+    await first(page);
+    await page.locator("#tourSkip").click();
+    await page.reload(); await expect(page.locator("#updated")).toContainText("Refreshed"); await expect(dlg(page)).not.toBeVisible();
+    await page.evaluate(() => localStorage.removeItem("cw-tour"));
+    await page.reload(); await expect(dlg(page)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(dlg(page)).not.toBeVisible();
+    await page.reload(); await expect(page.locator("#updated")).toContainText("Refreshed"); await expect(dlg(page)).not.toBeVisible();
+  });
+
+  test("Settings brings it back, from the first step", async ({ page }) => {
+    await first(page);
+    await page.locator("#tourSkip").click();
+    await page.locator("#settingsOpen").click();
+    await page.locator("#settingsTour").click();
+    await expect(dlg(page)).toBeVisible();
+    await expect(page.locator("#tourCount")).toHaveText("1 of 5");
+  });
+
+  test("the last step can start Demo mode", async ({ page }) => {
+    await first(page);
+    for (let i = 0; i < 4; i++) await page.locator("#tourNext").click();
+    await page.locator("#tourDemo").click();
+    await expect(page).toHaveURL(/demo/);
+    await expect(page.locator("header .demoTag")).toBeVisible();
+    await expect(dlg(page)).not.toBeVisible();
+  });
+
+  test("it is not shown over a demo, and it fits a narrow screen with large text", async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 700 });
+    await useFixtures(page);
+    await page.goto("/#board&text=xl");
+    await expect(dlg(page)).toBeVisible();
+    const box = await dlg(page).boundingBox();
+    expect(box.x).toBeGreaterThanOrEqual(0); expect(box.x + box.width).toBeLessThanOrEqual(820);
+    await expect(page.locator("#tourNext")).toBeInViewport();
+    await page.evaluate(() => localStorage.removeItem("cw-tour"));
+    await page.goto("/#board&demo");
+    await page.reload();
+    await expect(page.locator("header .demoTag")).toBeVisible();
+    await expect(dlg(page)).not.toBeVisible();
+  });
+});
+
+test.describe("Areas by state and county", () => {
+  const fs = require("fs"), path = require("path");
+  const fx = f => JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", f), "utf8"));
+  // The NWS reference map service (states, counties, coastal-waters zones), played back from recorded Oregon answers.
+  const asked = []; // the "where" of each coastal-waters request
+  async function nwsReference(page, { zones = "ok", counties = "ok" } = {}) {
+    const geo = fx("nws-county-geometry-OR.json");
+    await page.route(/nws_reference_map\/MapServer\/3\/query/, r => r.fulfill({ json: fx("nws-states.json"), headers: { "access-control-allow-origin": "*" } }));
+    await page.route(/nws_reference_map\/MapServer\/2\/query/, r => {
+      if (counties === "fail") return r.abort();
+      const q = new URL(r.request().url()).searchParams, where = q.get("where") || "";
+      const hdr = { "access-control-allow-origin": "*" };
+      if (q.get("returnGeometry") === "false") return r.fulfill({ json: fx("nws-counties-OR.json"), headers: hdr });
+      const fips = (where.match(/'(\d{5})'/g) || []).map(x => x.slice(1, -1));
+      const features = /state='OR'/.test(where) ? geo.features : geo.features.filter(f => fips.includes(f.properties.fips));
+      return r.fulfill({ json: { type: "FeatureCollection", features }, headers: hdr });
+    });
+    await page.route(/nws_reference_map\/MapServer\/5\/query/, r => { asked.push(new URL(r.request().url()).searchParams.get("where")); return zones === "fail" ? r.abort() : r.fulfill({ json: fx("nws-coastal-zones-OR.json"), headers: { "access-control-allow-origin": "*" } }); });
+    // The NWS gauge search for any rectangle: the recorded Oregon answer.
+    await page.route(/nwps\/v1\/gauges\?bbox/, r => r.fulfill({ json: fx("nwps-gauges-oregon-wide.json"), headers: { "access-control-allow-origin": "*" } }));
+  }
+  async function openCounties(page, hash, opts) {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await nwsReference(page, opts);
+    await page.goto("/" + hash);
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+  }
+  const names = page => page.locator(".card .nm, .card h3, .station .name").allTextContents();
+
+  test("the dialog lists states, then a state's counties; nothing can be used until a county is ticked", async ({ page }) => {
+    await openCounties(page, "#map");
+    await page.locator("#chooseCounty").click();
+    await expect(page.locator("#countyDialog")).toBeVisible();
+    await expect(page.locator("#cdState option")).not.toHaveCount(1);
+    await expect(page.locator("#cdUse")).toBeDisabled();
+    await page.locator("#cdState").selectOption("OR");
+    await expect(page.locator("#cdList input")).toHaveCount(36);
+    await expect(page.locator("#cdUse")).toBeDisabled();
+    await page.locator("#cdList").getByLabel("Lincoln").check();
+    await expect(page.locator("#cdUse")).toBeEnabled();
+    await page.locator("#cdFilter").fill("lin");
+    await expect(page.locator("#cdList label:visible")).toHaveCount(2); // Lincoln, Linn
+  });
+
+  test("a county becomes the area: named for it, outlined on the Map, and only its Stations are shown", async ({ page }) => {
+    await openCounties(page, "#map");
+    await page.locator("#chooseCounty").click();
+    await page.locator("#cdState").selectOption("OR");
+    await page.locator("#cdList").getByLabel("Lincoln").check();
+    await page.locator("#cdUse").click();
+    await expect(page).toHaveURL(/counties=41041/);
+    await expect(page.locator("#areaName")).toContainText("Lincoln (OR)");
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator(".cw-county").first()).toBeVisible();
+    const text = await page.locator("#markerCount, #map").first().evaluate(() => [...document.querySelectorAll(".leaflet-marker-icon")].length);
+    expect(text).toBeGreaterThan(0);
+  });
+
+  test("a coastal county takes in wave buoys out to sea; an inland county does not", async ({ page }) => {
+    await openCounties(page, "#board&counties=41041");
+    await expect(card(page, "NDBC:46050")).toBeVisible(); // Stonewall Bank, about 40 nautical miles off Lincoln County
+    expect(asked.length).toBeGreaterThan(0);
+    for (const w of asked) expect(w).toContain("NOT (id LIKE 'L%'"); // the Great Lakes zones are not the ocean
+    await expect(card(page, "NDBC:46211")).toHaveCount(0); // Grays Harbor, Washington: more than 100 nautical miles from Lincoln County
+    await page.goto("/#board&counties=41001"); // Baker County, inland
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator(".card")).toHaveCount(0);
+  });
+
+  test("Coast only ticks just the ocean-coast counties, names the area, and several counties can still be ticked by hand", async ({ page }) => {
+    await openCounties(page, "#map");
+    await page.locator("#chooseCounty").click();
+    await page.locator("#cdState").selectOption("OR");
+    await expect(page.locator("#cdList input")).toHaveCount(36);
+    await page.locator("#cdCoast").click();
+    await expect(page.locator("#cdName")).toHaveValue("Oregon coast");
+    const ticked = await page.locator("#cdList input:checked").evaluateAll(l => l.map(i => i.parentElement.textContent.trim()));
+    for (const n of ["Clatsop", "Tillamook", "Lincoln", "Coos", "Curry"]) expect(ticked, n).toContain(n);
+    for (const n of ["Baker", "Malheur", "Deschutes", "Jackson"]) expect(ticked, n).not.toContain(n);
+    expect(ticked.length).toBeLessThan(14);
+    await page.locator("#cdList").getByLabel("Jackson").check(); // adding one by hand still works
+    await page.locator("#cdUse").click();
+    await expect(page).toHaveURL(/counties=\d{5}(,\d{5})+/);
+    await expect(page).toHaveURL(/name=Oregon%20coast/);
+    await expect(page.locator("#areaName")).toContainText("Oregon coast");
+  });
+
+  test("Coast only says so when the coastal-waters list cannot be read, and leaves the ticks alone", async ({ page }) => {
+    await openCounties(page, "#map", { zones: "fail" });
+    await page.locator("#chooseCounty").click();
+    await page.locator("#cdState").selectOption("OR");
+    await page.locator("#cdCoast").click();
+    await expect(page.locator("#cdProblem")).toContainText("Could not work out");
+    await expect(page.locator("#cdList input:checked")).toHaveCount(0);
+  });
+
+  test("a whole state is written as state=XX and named for the state", async ({ page }) => {
+    await openCounties(page, "#map");
+    await page.locator("#chooseCounty").click();
+    await page.locator("#cdState").selectOption("OR");
+    await page.locator("#cdAll").check();
+    await expect(page.locator("#cdList input:checked")).toHaveCount(36);
+    await page.locator("#cdName").fill("");
+    await page.locator("#cdUse").click();
+    await expect(page).toHaveURL(/state=OR/);
+    await expect(page.locator("#areaName")).toContainText("Oregon");
+  });
+
+  test("a name typed in the dialog is used instead of the county's", async ({ page }) => {
+    await openCounties(page, "#map");
+    await page.locator("#chooseCounty").click();
+    await page.locator("#cdState").selectOption("OR");
+    await page.locator("#cdList").getByLabel("Lincoln").check();
+    await page.locator("#cdName").fill("Central coast");
+    await page.locator("#cdUse").click();
+    await expect(page.locator("#areaName")).toContainText("Central coast");
+  });
+
+  test("if the coastal-waters list cannot be read, the page says offshore buoys are missing, not absent", async ({ page }) => {
+    await openCounties(page, "#board&counties=41041", { zones: "fail" });
+    await expect(page.locator('[data-missing="coast"]')).toContainText("could not be loaded");
+    await expect(card(page, "NDBC:46050")).toHaveCount(0);
+  });
+
+  test("Settings has the same choice, and Back to the Oregon coast returns to the default area", async ({ page }) => {
+    await openCounties(page, "#board&counties=41041");
+    await page.locator("#settingsOpen").click();
+    await page.locator("#settingsArea").click();
+    await expect(page.locator("#countyDialog")).toBeVisible();
+    await expect(page.locator("#settingsDialog")).not.toBeVisible();
+    await expect(page.locator("#cdState")).toHaveValue("OR"); // the current choice is shown
+    await page.locator("#cdDefault").click();
+    await expect(page).not.toHaveURL(/counties=/);
+    await expect(page.locator("#areaName")).toContainText("Oregon coast");
+  });
+
+  test("the choice is in the link, so reloading or sharing the link gives the same area", async ({ page }) => {
+    await openCounties(page, "#board&counties=41041,41007");
+    await expect(page.locator("#areaName")).toContainText("Clatsop, Lincoln (OR)");
+    await page.reload();
+    await expect(page.locator("#updated")).toContainText("Refreshed");
+    await expect(page.locator("#areaName")).toContainText("Clatsop, Lincoln (OR)");
+  });
+
+  test("in Demo mode the dialog explains it cannot choose a real area", async ({ page }) => {
+    await useFixtures(page);
+    await page.goto("/#map&demo");
+    await expect(page.locator("header .demoTag")).toBeVisible();
+    await page.locator("#chooseCounty").click();
+    await expect(page.locator("#cdProblem")).toContainText("Exit the demo");
+  });
+});
+
 test.describe("Tsunami inundation layer", () => {
   const asks = page => { const urls = []; page.on("request", r => /gis\.dogami\.oregon\.gov/.test(r.url()) && urls.push(r.url())); return urls; };
 

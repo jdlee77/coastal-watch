@@ -48,6 +48,12 @@ Active NWS flood alerts (coastal flood, flood, flash flood, storm surge and high
 ### Trend graphs
 **Trend graph** on any Station (on the Board, or in a Map marker's popup) shows its last 3 days of Readings, with the predicted tide or the NWS river forecast ahead and the flood levels in use. Point at the line to read a value; **Readings as a table** lists one per hour.
 
+### Choosing an area by state and county
+On the Map, **State / county** (also in **Settings**) opens a list of states, then that state's counties (or the whole state). Tick as many counties as you like, or press **Coast only** to tick just the counties on the ocean coast (for example "Oregon coast" or "California coast"), which keeps the view to the coastal Stations instead of the whole state. The page then watches the tide gauges, river gauges and wave buoys in those counties, outlines the counties on the Map, and keeps the choice in the link, so it can be shared. A county on the **ocean coast** also takes in the **wave buoys up to 100 nautical miles out to sea**, measured from the county; that reach is for wave buoys only, and the Great Lakes are not the ocean, so a Great Lakes county has none. A county counts as coastal when it touches an NWS ocean coastal-waters forecast zone, so a county on a bay or a tidal river can count. County borders and zones come from the NWS reference map service. If the zone list cannot be loaded, the page says the offshore buoys are missing rather than showing none. The rules are in `county-area.js`.
+
+### The first-visit tour
+A short five-step tour opens the first time someone uses the page on a device: how to read a Station, Stations of concern and Trends, Board, Map and Split and the Map layers, choosing an area, and Sitrep, Settings and Demo mode. **Skip tour** or Escape closes it for good; **Settings → Show the quick tour** brings it back. It is never shown over a demo.
+
 ### Setting your own flood levels
 **Levels** on any Station sets **Local levels** (action, minor, moderate, major, in feet on the Station's own scale). Use it for Stations with no published levels, such as wave buoys. You can also change a Station's published levels: Coastal Watch warns you and asks you to confirm, and keeps the published levels listed as "not used". Wherever Local levels are used they are marked **LOCAL**, and a banner names the Stations. **Reset to published levels** undoes them.
 
