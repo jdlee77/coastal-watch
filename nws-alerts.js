@@ -1,6 +1,6 @@
 // NWS flood alerts (CONTEXT.md: "NWS flood alert").
 //
-//   floodAlerts(geojson, now) -> [{ type, kind, wfo, expires, geometry }], worst first
+//   floodAlerts(geojson, now) -> [{ type, kind, wfo, issued, expires, geometry }], worst first
 //   covers(alert, lat, lon)   -> true when the point is inside the alert's area
 //   colorOf(type)             -> the NWS map color for that alert type
 //
@@ -34,7 +34,8 @@
       if (!type || !WANTED.test(type) || !f.geometry) continue;
       const expires = p.expiration && !isNaN(Date.parse(p.expiration)) ? new Date(p.expiration) : null;
       if (expires && expires.getTime() <= t) continue;
-      out.push({ type, kind: type.split(" ").pop().toLowerCase(), wfo: (p.wfo || "").replace(/^K/, ""), expires, geometry: f.geometry });
+      const issued = p.issuance && !isNaN(Date.parse(p.issuance)) ? new Date(p.issuance) : null;
+      out.push({ type, kind: type.split(" ").pop().toLowerCase(), wfo: (p.wfo || "").replace(/^K/, ""), issued, expires, geometry: f.geometry });
     }
     return out.sort((a, b) => KIND_RANK[a.kind] - KIND_RANK[b.kind] || a.type.localeCompare(b.type));
   }
@@ -56,7 +57,13 @@
     return false;
   }
 
-  const api = { floodAlerts, covers, colorOf };
+  // What each kind of NWS product means, in the NWS's own terms.
+  const MEANING = {
+    warning: "Warning: the hazardous flooding is occurring or imminent. Take action.",
+    watch: "Watch: conditions are favorable for the flooding. Be prepared.",
+    advisory: "Advisory: flooding that may be an inconvenience or become more serious. Be aware.",
+  };
+  const api = { floodAlerts, covers, colorOf, MEANING };
   if (typeof module === "object" && module.exports) module.exports = api;
   else root.NwsAlerts = api;
 })(this);

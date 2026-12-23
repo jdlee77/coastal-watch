@@ -174,6 +174,12 @@ body.compact .silent-note:not(.only) { display: none; }
 #sitrepDialog label.opt:has(input[type=text]) { flex-direction: column; gap: 0; }
 #sitrepDialog fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 8px 0; padding: 4px 12px 8px; }
 #sitrepDialog fieldset:disabled { opacity: .45; }
+.cw-under { margin-top: 8px; }
+.cw-under .uhead { font-weight: 700; font-size: .85rem; border-top: 1px solid var(--line); padding-top: 6px; margin-bottom: 4px; }
+.cw-under .uitem { display: flex; gap: 8px; margin: 6px 0; font-size: .85rem; }
+.cw-under .uswatch { flex: 0 0 .9rem; height: .9rem; margin-top: .15rem; border-radius: 3px; border: 1px solid rgba(0,0,0,.45); }
+.cw-under .utext .muted { color: var(--muted); }
+.cw-under .utext div { margin-top: 2px; }
 .cw-ar { background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; font-size: .85rem; box-shadow: 0 1px 4px rgba(0,0,0,.3); max-width: 15rem; }
 .cw-ar label { display: flex; gap: 6px; align-items: center; cursor: pointer; }
 .cw-ar select { margin-top: 4px; width: 100%; font: inherit; }
@@ -484,6 +490,7 @@ footer a { color: inherit; }
 <script src="local-levels.js"></script>
 <script src="demo.js"></script>
 <script src="ar.js"></script>
+<script src="point-info.js"></script>
 <script src="sitrep.js"></script>
 <script>
 "use strict";
@@ -1272,6 +1279,12 @@ function ensureMap() {
     return d;
   };
   chooseCtl.addTo(map);
+  map.on("popupopen", e => fillUnders(e.popup));
+  map.on("click", e => { // a click where there is no Station: what shaded areas are here
+    if (!anyShadedLayer()) return;
+    const box = underBox(e.latlng.lat.toFixed(5), e.latlng.lng.toFixed(5), "At this point").replace("<div ", '<div data-always="1" ');
+    L.popup({ maxWidth: 340, maxHeight: popupMax() }).setLatLng(e.latlng).setContent(`<div class="popup">${box}</div>`).openOn(map);
+  });
   map.createPane("alertPane").style.zIndex = 350; // under the markers, over the background map
   const alertCtl = L.control({ position: "topright" });
   alertCtl.onAdd = () => {
@@ -1322,6 +1335,47 @@ function ensureMap() {
   return map;
 }
 
+
+// ---- What is under a point -------------------------------------------------
+// The shaded areas are drawn under the Stations, so a click on a Station reaches the Station, not the area. Two ways in:
+// click the Map where there is no Station to read every shaded area at that point, and a Station's popup lists the areas it sits in.
+// Only layers that are switched on are described (point-info.js); DOGAMI's tsunami picture is asked about the point (identify).
+const popupMax = () => Math.max(220, Math.min(440, window.innerHeight - 260)); // taller than this scrolls inside the popup
+const underBox = (lat, lon, head) => `<div class="cw-under" data-lat="${lat}" data-lon="${lon}" data-head="${esc(head)}"></div>`;
+const underHTML = items => items.map(i => `<div class="uitem"><span class="uswatch" style="background:${esc(i.color)}"></span><div class="utext"><b>${esc(i.title)}</b>
+  ${i.lines.map(l => `<div class="muted">${esc(l)}</div>`).join("")}${i.url && !demoOn ? `<div><a href="${esc(i.url)}" target="_blank" rel="noopener">${esc(i.urlLabel || "More")}</a></div>` : ""}</div></div>`).join("");
+function underItems(lat, lon) {
+  return PointInfo.layersAt(lat, lon, { alerts: showAlerts ? alerts : null,
+    rain: showAr ? { days: eroDays.length ? eroDays : [null, null, null, null, null], day: +arDay } : null, counties: def && def.counties || null }, d => fmtDayTime.format(d));
+}
+const anyShadedLayer = () => showAlerts || showAr || showTsunami || !!(def && def.counties);
+async function tsunamiAt(lat, lon) {
+  if (demoOn) return null;
+  const q = new URLSearchParams({ geometry: `${lon},${lat}`, geometryType: "esriGeometryPoint", sr: "4326", layers: "all:" + tsunamiScenario, tolerance: "2",
+    mapExtent: `${lon - 0.01},${lat - 0.01},${lon + 0.01},${lat + 0.01}`, imageDisplay: "400,400,96", returnGeometry: "false", f: "json" });
+  try { const d = await getJSON(TSUNAMI_SERVICE.replace(/export$/, "identify") + "?" + q); if (d.error) return null; return (d.results || []).length > 0; }
+  catch (e) { return null; }
+}
+function fillUnder(el, popup) {
+  const lat = +el.dataset.lat, lon = +el.dataset.lon, head = el.dataset.head || "";
+  const items = underItems(lat, lon), tsu = showTsunami && map && map.getZoom() >= 6;
+  const draw = extra => {
+    const all = [...items, ...extra];
+    el.innerHTML = all.length ? `<div class="uhead">${esc(head)}</div>${underHTML(all)}`
+      : el.dataset.always ? `<div class="uhead">${esc(head)}</div><div class="uitem"><div class="utext muted">No shaded area is shown at this point.</div></div>` : "";
+    // The popup's own update() would put the original content back, so only its size and place are refreshed (Leaflet 1.x internals, in vendor/).
+    if (popup && popup._updateLayout) { popup._updateLayout(); popup._updatePosition(); 
+      // Leaflet pans a popup into view only when it opens, before this fills in: pan again if it now runs off the Map.
+      const pr = popup.getElement().getBoundingClientRect(), mr = map.getContainer().getBoundingClientRect(), pad = 12;
+      const dy = pr.top < mr.top + pad ? mr.top + pad - pr.top : pr.bottom > mr.bottom - pad ? mr.bottom - pad - pr.bottom : 0;
+      const dx = pr.left < mr.left + pad ? mr.left + pad - pr.left : pr.right > mr.right - pad ? mr.right - pad - pr.right : 0;
+      if (dx || dy) setTimeout(() => { map.stop(); map.panBy([-dx, -dy], { animate: false }); }, 0); // stop first: the open-time pan may still be running
+    }
+  };
+  draw(tsu ? [{ color: "#1f6fb2", title: "Tsunami inundation: checking…", lines: [] }] : []);
+  if (tsu) tsunamiAt(lat, lon).then(inside => { if (el.isConnected) draw([PointInfo.tsunamiItem(inside, (TSUNAMI.find(t => String(t.layer) === tsunamiScenario) || {}).name || "")]); });
+}
+const fillUnders = popup => { const el = popup && popup.getElement(); if (el) el.querySelectorAll(".cw-under").forEach(u => fillUnder(u, popup)); };
 // ---- Choose area: drag a rectangle, name it, write it into the link -----
 // A layer over the map takes pointer input (mouse, pen or touch) while drawing, so the map does not pan.
 let drawRect = null, drawStart = null;
@@ -1400,6 +1454,7 @@ function mapLegend() {
     ${row(shapeSVG("tide_gauge", "offline", "offline", false, px), "offline / no current data (grey)")}
     ${row(shapeSVG("tide_gauge", "minor", "fresh", true, px), "sources differ (orange ring)")}
     <div class="row"><span class="swatch" style="border-color:#e69800;background:linear-gradient(135deg,#38a800 0 33%,#fffe00 33% 66%,#f50000 66%)"></span><span>heavy-rain outlook (WPC): green Marginal, yellow Slight, red Moderate, pink High (switch on the Map)</span></div>
+    <div class="row"><span>Click the Map to see which shaded areas are at that point. A Station's popup lists the ones it sits in.</span></div>
     <div class="row"><span class="swatch"></span><span>shaded area: NWS flood alert (dashed = advisory), colors as on NWS maps</span></div>
     <div class="row"><span class="halo-key" style="display:inline-block;width:${px}px;height:${px}px;border-radius:50%;border:3px solid ${COLORS().moderate}"></span><span>blinking ring: at or above its minor flood level (listed under Stations of concern)</span></div>
     ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px, "up", true), "rising fast: river up 0.5 ft in an hour, or tide gauge Surge up 0.4 ft (large dark-red triangle, pulses)")}
@@ -1464,8 +1519,8 @@ function renderMap() {
       markers.set(key, m);
     } else m.setIcon(icon);
     m.cwItem = x; m.cwPx = px; m.cwDx = 0; m.cwDy = 0;
-    m.bindPopup(() => `<div class="popup">${stationHTML(m.cwItem, false, true)}</div>`, { maxWidth: 360 });
-    if (m.isPopupOpen()) m.setPopupContent(`<div class="popup">${stationHTML(x, false, true)}</div>`);
+    m.bindPopup(() => `<div class="popup">${stationHTML(m.cwItem, false, true)}${underBox(m.cwItem.s.lat, m.cwItem.s.lon, "Also here (shaded areas on the Map)")}</div>`, { maxWidth: 360, maxHeight: popupMax() });
+    if (m.isPopupOpen()) { m.setPopupContent(`<div class="popup">${stationHTML(x, false, true)}${underBox(x.s.lat, x.s.lon, "Also here (shaded areas on the Map)")}</div>`); fillUnders(m.getPopup()); }
   }
   for (const [k, m] of markers) if (!seen.has(k)) { m.remove(); markers.delete(k); }
   // Coastal area labels, just inland of the area's own Stations: only for Coastal areas named in an

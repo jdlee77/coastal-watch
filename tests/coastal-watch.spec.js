@@ -1618,6 +1618,161 @@ test.describe("First-visit tour", () => {
   });
 });
 
+test.describe("Clicking shaded areas", () => {
+  // In the page: a pixel of the Map where an alert area covers the point and no Station is on top of it.
+  const emptyAlertSpot = page => page.evaluate(() => {
+    const c = map.getContainer(), r = c.getBoundingClientRect();
+    for (let y = 80; y < r.height - 60; y += 12) for (let x = 60; x < r.width - 240; x += 12) {
+      const ll = map.containerPointToLatLng([x, y]);
+      if (!alerts.some(a => NwsAlerts.covers(a, ll.lat, ll.lng))) continue;
+      const els = document.elementsFromPoint(r.left + x, r.top + y);
+      if (els.some(e => e.closest(".cw-marker, .leaflet-control, .leaflet-popup"))) continue;
+      return { x: r.left + x, y: r.top + y };
+    }
+    return null;
+  });
+  // A Station that sits inside an alert area: its marker element's centre.
+  const stationInAlert = page => page.evaluate(() => {
+    for (const [key, m] of markers) { const ll = m.getLatLng(); if (alerts.some(a => NwsAlerts.covers(a, ll.lat, ll.lng))) { const r = m.getElement().getBoundingClientRect(); return { key, x: r.left + r.width / 2, y: r.top + r.height / 2 }; } }
+    return null;
+  });
+  const openMap = async (page, hash = "#map") => { await page.setViewportSize(DESK); await open(page, hash); await page.waitForFunction(() => typeof map !== "undefined" && alerts.length > 0); };
+
+  test("clicking a shaded NWS alert area on the Map says what the alert is, who issued it, until when, and links to the office", async ({ page }) => {
+    await openMap(page);
+    const spot = await emptyAlertSpot(page); expect(spot).not.toBeNull();
+    await page.mouse.click(spot.x, spot.y);
+    const pop = page.locator(".leaflet-popup .cw-under");
+    await expect(pop).toContainText("At this point");
+    await expect(pop).toContainText(/NWS Coastal Flood (Advisory|Warning)/);
+    await expect(pop).toContainText(/Issued by NWS (PQR|MFR)/);
+    await expect(pop).toContainText("In effect until");
+    await expect(pop.getByRole("link", { name: "Forecast office page" })).toHaveAttribute("href", /weather\.gov\/(pqr|mfr)\//);
+  });
+
+  test("a Station inside an alert area lists that area in its own popup, so both can be read", async ({ page }) => {
+    await openMap(page);
+    const st = await stationInAlert(page); expect(st).not.toBeNull();
+    await page.mouse.click(st.x, st.y);
+    const popup = page.locator(".leaflet-popup");
+    await expect(popup.locator(".st")).toBeVisible();                       // the Station
+    await expect(popup.locator(".cw-under")).toContainText("Also here");    // and the area under it
+    await expect(popup.locator(".cw-under")).toContainText(/NWS Coastal Flood (Advisory|Warning)/);
+  });
+
+  test("a Station that is in two shaded areas lists both: an alert and a heavy-rain outlook", async ({ page }) => {
+    await openMap(page);
+    await page.locator("#showAr").check();
+    // Put a made-up Marginal polygon over the first Station that an alert covers, then reopen its popup.
+    const st = await stationInAlert(page);
+    await page.evaluate(key => { const ll = markers.get(key).getLatLng(), d = 0.3;
+      eroDays[0].features = [{ geometry: { type: "Polygon", coordinates: [[[ll.lng - d, ll.lat - d], [ll.lng + d, ll.lat - d], [ll.lng + d, ll.lat + d], [ll.lng - d, ll.lat + d], [ll.lng - d, ll.lat - d]]] }, properties: { dn: 1, valid_time: "test" } }];
+      eroDays[0].level = 1; }, st.key);
+    await page.mouse.click(st.x, st.y);
+    const under = page.locator(".leaflet-popup .cw-under");
+    await expect(under).toContainText(/NWS Coastal Flood/);
+    await expect(under).toContainText("Heavy-rain outlook, day 1: Marginal");
+  });
+
+  test("the heavy-rain area says its category, the chance, and that it forecasts rain, not flooding at a Station", async ({ page }) => {
+    await openMap(page);
+    await page.locator("#showAr").check();
+    await page.locator("#showAlerts").uncheck();
+    // A spot inside the recorded Day 1 polygon with no Station on it.
+    const spot = await page.evaluate(() => {
+      const f = eroDays[0].features[0], ring = f.geometry.coordinates[0], lat = ring.reduce((t, p) => t + p[1], 0) / ring.length, lon = ring.reduce((t, p) => t + p[0], 0) / ring.length;
+      map.setView([lat, lon], 9, { animate: false });
+      const r = map.getContainer().getBoundingClientRect();
+      for (let y = 80; y < r.height - 60; y += 10) for (let x = 60; x < r.width - 240; x += 10) {
+        const ll = map.containerPointToLatLng([x, y]);
+        if (!NwsAlerts.covers({ geometry: f.geometry }, ll.lat, ll.lng)) continue;
+        if (document.elementsFromPoint(r.left + x, r.top + y).some(e => e.closest(".cw-marker, .leaflet-control"))) continue;
+        return { x: r.left + x, y: r.top + y };
+      }
+      return null;
+    });
+    expect(spot).not.toBeNull();
+    await page.mouse.click(spot.x, spot.y);
+    const under = page.locator(".leaflet-popup .cw-under");
+    await expect(under).toContainText("Heavy-rain outlook, day 1: Marginal");
+    await expect(under).toContainText("at least a 5% chance");
+    await expect(under).toContainText("not of flooding at a Station");
+    await expect(under.getByRole("link", { name: "NWS Weather Prediction Center" })).toBeVisible();
+  });
+
+  test("a Station's popup stays fully on the Map after the shaded-area list is added to it", async ({ page }) => {
+    await openMap(page);
+    await page.locator("#showAr").check();
+    const st = await stationInAlert(page);
+    await page.evaluate(key => { const ll = markers.get(key).getLatLng(), d = 0.3;
+      eroDays[0].features = [{ geometry: { type: "Polygon", coordinates: [[[ll.lng - d, ll.lat - d], [ll.lng + d, ll.lat - d], [ll.lng + d, ll.lat + d], [ll.lng - d, ll.lat + d], [ll.lng - d, ll.lat - d]]] }, properties: { dn: 2, valid_time: "x" } }]; }, st.key);
+    await page.mouse.click(st.x, st.y);
+    await expect(page.locator(".leaflet-popup .cw-under")).toContainText("Heavy-rain outlook");
+    await expect.poll(() => page.evaluate(() => { const p = document.querySelector(".leaflet-popup").getBoundingClientRect(), m = map.getContainer().getBoundingClientRect(); return p.top >= m.top && p.bottom <= m.bottom; })).toBe(true);
+  });
+
+  test("with every shaded layer off, clicking the Map does nothing", async ({ page }) => {
+    await openMap(page);
+    await page.locator("#showAlerts").uncheck();
+    await page.mouse.click(500, 400);
+    await expect(page.locator(".leaflet-popup")).toHaveCount(0);
+  });
+
+  test("a click where no shaded area is says so, instead of showing nothing", async ({ page }) => {
+    await openMap(page);
+    await page.evaluate(() => map.setView([43.0, -120.5], 9, { animate: false })); // far inland, no alert
+    await page.mouse.click(500, 400);
+    await expect(page.locator(".leaflet-popup .cw-under")).toContainText("No shaded area is shown at this point");
+  });
+
+  test("the tsunami layer: inside and outside the modeled flooded area, asked of DOGAMI's service", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    const asked = [];
+    let inside = true;
+    await page.route(/gis\.dogami\.oregon\.gov.*\/identify/, r => { asked.push(r.request().url()); r.fulfill({ json: { results: inside ? [{ layerId: 77 }] : [] }, headers: { "access-control-allow-origin": "*" } }); });
+    await page.goto("/#map"); await expect(page.locator("#updated")).toContainText("Refreshed");
+    await page.locator("#showTsunami").check();
+    await page.evaluate(() => map.setView([43.0, -120.5], 9, { animate: false }));
+    await page.mouse.click(500, 400);
+    await expect(page.locator(".leaflet-popup .cw-under").last()).toContainText("inside the modeled flooded area (Cascadia XL1");
+    await expect(page.locator(".leaflet-popup .cw-under").last()).toContainText("not a forecast");
+    expect(asked.length).toBe(1); expect(asked[0]).toContain("layers=all%3A77");
+    inside = false;
+    await page.mouse.click(520, 420);
+    await expect(page.locator(".leaflet-popup .cw-under").last()).toContainText("outside the modeled flooded area");
+  });
+
+  test("if DOGAMI's service does not answer, the popup says the tsunami layer could not be checked", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    await page.route(/gis\.dogami\.oregon\.gov.*\/identify/, r => r.abort());
+    await page.goto("/#map"); await expect(page.locator("#updated")).toContainText("Refreshed");
+    await page.locator("#showTsunami").check();
+    await page.evaluate(() => map.setView([43.0, -120.5], 9, { animate: false }));
+    await page.mouse.click(500, 400);
+    await expect(page.locator(".leaflet-popup .cw-under")).toContainText("could not be checked");
+  });
+
+  test("a county area names the county at the clicked point", async ({ page }) => {
+    await page.setViewportSize(DESK);
+    await useFixtures(page);
+    const geo = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "fixtures", "nws-county-geometry-OR.json"), "utf8"));
+    await page.route(/nws_reference_map\/MapServer\/2\/query/, r => r.fulfill({ json: { type: "FeatureCollection", features: geo.features.filter(f => f.properties.fips === "41041") }, headers: { "access-control-allow-origin": "*" } }));
+    await page.route(/nws_reference_map\/MapServer\/5\/query/, r => r.fulfill({ json: JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "fixtures", "nws-coastal-zones-OR.json"), "utf8")), headers: { "access-control-allow-origin": "*" } }));
+    await page.route(/nwps\/v1\/gauges\?bbox/, r => r.fulfill({ json: { gauges: [] }, headers: { "access-control-allow-origin": "*" } }));
+    await page.goto("/#map&counties=41041"); await expect(page.locator("#updated")).toContainText("Refreshed");
+    await page.locator("#showAlerts").uncheck();
+    const spot = await page.evaluate(() => { const c = def.counties[0], b = c.bbox; // a point inside the county, found by scanning its box
+      for (let i = 1; i < 20; i++) for (let j = 1; j < 20; j++) { const lat = b[1] + (b[3] - b[1]) * i / 20, lon = b[0] + (b[2] - b[0]) * j / 20;
+        if (CountyArea.milesTo(c, lat, lon) === 0) { map.setView([lat, lon], 10, { animate: false }); const r = map.getContainer().getBoundingClientRect(), p = map.latLngToContainerPoint([lat, lon]); return { x: r.left + p.x, y: r.top + p.y }; } }
+      return null; });
+    await page.mouse.click(spot.x, spot.y);
+    await expect(page.locator(".leaflet-popup .cw-under")).toContainText("Lincoln (OR): part of the chosen area");
+    await expect(page.locator(".leaflet-popup .cw-under")).toContainText("100 nautical miles");
+  });
+});
+
 test.describe("Areas by state and county", () => {
   const fs = require("fs"), path = require("path");
   const fx = f => JSON.parse(fs.readFileSync(path.join(__dirname, "fixtures", f), "utf8"));
