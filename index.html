@@ -1272,9 +1272,10 @@ function ensureMap() {
   const chooseCtl = L.control({ position: "topright" });
   chooseCtl.onAdd = () => {
     const d = L.DomUtil.create("div", "cw-choose");
-    d.innerHTML = '<button type="button" id="chooseArea">Choose area</button> <button type="button" id="chooseCounty" title="Choose an area by state and county">State / county</button>';
+    d.innerHTML = '<select id="zoomArea" aria-label="Zoom the Map to a Coastal area" title="Zoom the Map to a Coastal area"></select> <button type="button" id="chooseArea">Choose area</button> <button type="button" id="chooseCounty" title="Choose an area by state and county">State / county</button>';
     L.DomEvent.disableClickPropagation(d);
     d.querySelector("#chooseArea").onclick = startChoosing;
+    d.querySelector("#zoomArea").onchange = e => { const v = e.target.value; mapTouched = true; if (v === "") fitAll(true); else focusArea(v); };
     d.querySelector("#chooseCounty").onclick = openCounty;
     return d;
   };
@@ -1442,7 +1443,7 @@ document.getElementById("areaForm").onsubmit = e => {
 function mapLegend() {
   const d = document.getElementById("maplegend"); if (!d) return;
   const px = Math.round(remPx() * 1.1), was = d.querySelector("details");
-  const open = was ? was.open : window.innerWidth >= 1000;
+  const open = was ? was.open : window.innerWidth >= 1500; // closed to start: the key is tall and covers the Map on a tablet
   const row = (svg, t) => `<div class="row">${svg}<span>${esc(t)}</span></div>`;
   d.innerHTML = `<details class="maplegend"${open ? " open" : ""}><summary>Map key</summary>
     ${row(shapeSVG("tide_gauge", "normal", "fresh", false, px), "Tide gauge")}
@@ -1536,19 +1537,31 @@ function renderMap() {
   drawAlerts();
   drawCounties();
   if (!mapFitted) fitAll();
+  fillZoomList();
   spreadMarkers();
   mapLegend();
 }
-function fitAll() {
+// "Zoom to": the whole area, or one Coastal area, so the long coast is read a piece at a time.
+function fillZoomList() {
+  const sel = document.getElementById("zoomArea"); if (!sel) return;
+  const names = areas.filter(a => a.items.some(x => !x.nearby)).map(a => a.name), want = names.includes(sel.value) ? sel.value : "";
+  const html = `<option value="">Zoom to: whole area</option>` + names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join("");
+  if (sel.dataset.sig !== html) { sel.innerHTML = html; sel.dataset.sig = html; }
+  sel.value = want;
+  sel.hidden = names.length < 2;
+}
+function fitAll(again) {
   if (def && def.fromLink) { // an area from the link: show the whole rectangle the viewer asked for
     const b = def.bbox;
     map.fitBounds([[b[1], b[0]], [b[3], b[2]]], { padding: [10, 10] });
     mapFitted = true;
     return;
   }
-  const pts = [...markers.values()].map(m => m.getLatLng());
+  // Fit the tide gauges and rivers: wave buoys far offshore would only add empty ocean. They stay on the Map, a pan away.
+  const all = [...markers.entries()], land = all.filter(([, m]) => !(m.cwItem && m.cwItem.s.kind === "wave_buoy"));
+  const pts = (land.length >= 3 ? land : all).map(([, m]) => m.getLatLng());
   if (!pts.length) return;
-  map.fitBounds(L.latLngBounds(pts), { padding: [30, 30], maxZoom: 9 });
+  map.fitBounds(L.latLngBounds(pts), { padding: [40, 40], maxZoom: 10 });
   mapFitted = true;
 }
 // Keep markers that sit almost on top of each other individually clickable by nudging them apart on screen.
@@ -1609,6 +1622,7 @@ function focusArea(name) {
   const keys = a.items.filter(x => !x.nearby).map(x => keyOf(x.s));
   const pts = keys.map(k => markers.get(k)).filter(Boolean).map(m => m.getLatLng());
   if (pts.length) map.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 11 });
+  const sel = document.getElementById("zoomArea"); if (sel && [...sel.options].some(o => o.value === name)) sel.value = name;
   setTimeout(() => keys.forEach(pulse), 300);
 }
 document.addEventListener("click", e => {

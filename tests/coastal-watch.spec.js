@@ -2231,3 +2231,37 @@ test.describe("Sitrep", () => {
     await expect(page.locator("#sitrepDialog")).toBeHidden();
   });
 });
+
+test.describe("Map view of the area", () => {
+  test("the Map key starts closed on a tablet, so it does not cover the Map", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await open(page, "#map");
+    await expect(page.locator("#maplegend details")).not.toHaveAttribute("open", "");
+    await page.locator("#maplegend summary").click();
+    await expect(page.locator("#maplegend details")).toHaveAttribute("open", "");
+  });
+
+  test("the first view fits the tide gauges and rivers, not the wave buoys far offshore", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await open(page, "#map");
+    const r = await page.evaluate(() => { const b = map.getBounds(); let land = 0, landIn = 0, buoyOut = 0;
+      for (const m of markers.values()) { const inside = b.contains(m.getLatLng()); if (m.cwItem.s.kind === "wave_buoy") { if (!inside) buoyOut++; } else { land++; if (inside) landIn++; } }
+      return { land, landIn, buoyOut }; });
+    expect(r.landIn).toBe(r.land);
+  });
+
+  test("Zoom to lists the Coastal areas; picking one zooms in, and picking the whole area zooms back out", async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 700 });
+    await open(page, "#map");
+    const sel = page.locator("#zoomArea");
+    await expect(sel).toBeVisible();
+    const names = await sel.locator("option").allTextContents();
+    expect(names[0]).toBe("Zoom to: whole area"); expect(names.length).toBeGreaterThan(2);
+    const z0 = await page.evaluate(() => map.getZoom());
+    await sel.selectOption({ index: 1 });
+    await expect.poll(() => page.evaluate(() => map.getZoom())).toBeGreaterThan(z0);
+    await page.waitForTimeout(800); // let the zoom animation finish
+    await sel.selectOption("");
+    await expect.poll(() => page.evaluate(() => map.getZoom())).toBeLessThanOrEqual(z0);
+  });
+});
